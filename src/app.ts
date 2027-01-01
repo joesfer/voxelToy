@@ -115,13 +115,6 @@ function faceCorners(voxel: Vector, normal: Vector): Vector[] {
 	});
 }
 
-function mostUsed(volume: Volume): number {
-	const counts = new Uint32Array(256);
-	for (const colour of volume.voxels) counts[colour]++;
-	counts[0] = 0;
-	return Math.max(1, counts.indexOf(Math.max(...counts)));
-}
-
 async function start(): Promise<void> {
 	const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
 	if (!adapter) throw new Error("This demo needs WebGPU, and this browser doesn't offer it.");
@@ -175,6 +168,7 @@ async function start(): Promise<void> {
 
 	const useScene = fileMenu("scene", ".vox", loadScene, parseVox, loaded => {
 		editor = new Editor(loaded);
+		allColours = Array.from({ length: 255 }, (_, i) => editor!.materialOf(i + 1).colour);
 		renderer.setVolume(loaded);
 		camera.frame(loaded.size, aspect());
 		restart();
@@ -194,31 +188,50 @@ async function start(): Promise<void> {
 		const points = corners.every(corner => corner !== undefined) ? corners : [];
 		polygon.setAttribute("points", points.map(([x, y]) => `${(x + 1) / 2 * canvas.clientWidth},${(1 - y) / 2 * canvas.clientHeight}`).join(" "));
 	};
+	let allColours: Vector[] = []; // the palette as it was loaded, since new materials take entries from it
 	const showColours = () => {
-		const current = editor!;
+		const { volume, material } = editor!;
 		const counts = new Uint32Array(256);
-		for (const colour of current.volume.voxels) counts[colour]++;
-		const all = [...counts.keys()].slice(1);
-		const shown = input("allColours").checked ? all : all.filter(colour => counts[colour] > 0 || colour === current.colour).sort((a, b) => counts[b] - counts[a]);
-		element("colours").replaceChildren(...shown.map(colour => {
+		for (const entry of volume.voxels) counts[entry]++;
+		const used = [...counts.keys()].filter(entry => entry > 0 && counts[entry] > 0).sort((a, b) => counts[b] - counts[a]).map(entry => editor!.materialOf(entry).colour);
+		const shown = new Map((input("allColours").checked ? [...allColours, ...used] : [material.colour, ...used]).map(colour => [colour.join(", "), colour]));
+		element("colours").replaceChildren(...[...shown].map(([name, colour]) => {
 			const button = document.createElement("button");
-			const channels = current.volume.palette.subarray(4 * colour, 4 * colour + 3).join(", ");
 			button.type = "button";
-			button.style.background = `rgb(${channels})`;
+			button.style.background = `rgb(${name})`;
 			button.setAttribute("role", "radio");
-			button.setAttribute("aria-label", `Colour ${colour}: ${channels}`);
-			button.dataset.colour = String(colour);
+			button.setAttribute("aria-label", `Colour ${name}`);
+			button.dataset.colour = name;
 			button.addEventListener("click", () => {
-				current.colour = colour;
-				if (current.tool !== "paint") chooseTool("add");
-				markColour();
+				editor!.material = { ...editor!.material, colour };
+				if (editor!.tool !== "paint") chooseTool("add");
+				showMaterial();
 			});
 			return button;
 		}));
-		markColour();
+		showMaterial();
 	};
-	const markColour = () => {
-		for (const button of element("colours").children) button.setAttribute("aria-checked", String(Number((button as HTMLElement).dataset.colour) === editor!.colour));
+	/** Makes the controls match the current material. */
+	const showMaterial = () => {
+		const { colour, metal, glow } = editor!.material;
+		for (const button of element("colours").children) button.setAttribute("aria-checked", String((button as HTMLElement).dataset.colour === colour.join(", ")));
+		const kind = glow > 0 ? "glow" : metal > 0 ? "metal" : "matte";
+		document.querySelector<HTMLInputElement>(`#materials [value="${kind}"]`)!.checked = true;
+		element("strengthLabel").hidden = kind === "matte";
+		element("strengthName").textContent = kind === "glow" ? "Strength" : "Polish";
+		if (kind !== "matte") input("strength").value = String(kind === "glow" ? Math.log10(glow) / 2 : (Math.log10(metal) - 0.7) / 3);
+	};
+	/** Reads the material from the controls. */
+	const readMaterial = () => {
+		const kind = document.querySelector<HTMLInputElement>("#materials :checked")!.value;
+		const strength = Number(input("strength").value);
+		editor!.material = {
+			colour: editor!.material.colour,
+			metal: kind === "metal" ? 10 ** (0.7 + 3 * strength) : 0, // from 5 to 5,000
+			glow: kind === "glow" ? 10 ** (2 * strength) : 0, // from 1 to 100
+		};
+		if (editor!.tool !== "paint") chooseTool("add");
+		showMaterial();
 	};
 	const chooseTool = (tool: Tool) => {
 		document.querySelector<HTMLInputElement>(`#tools [value="${tool}"]`)!.checked = true;
@@ -228,6 +241,7 @@ async function start(): Promise<void> {
 	};
 	/** Sends the changes to the GPU, and starts the picture again. */
 	const refresh = () => {
+		if (editor!.materialsChanged) renderer.updateMaterials();
 		const changes = editor!.takeChanges();
 		if (changes.length > 0) {
 			renderer.updateVoxels(changes.map(change => change.voxel));
@@ -245,7 +259,6 @@ async function start(): Promise<void> {
 	};
 	const startEditing = () => {
 		makeRoom();
-		editor!.colour = mostUsed(editor!.volume);
 		chooseTool(document.querySelector<HTMLInputElement>("#tools :checked")!.value as Tool);
 		showColours();
 		refresh();
@@ -266,6 +279,8 @@ async function start(): Promise<void> {
 	element("editor").addEventListener("submit", event => event.preventDefault());
 	element("tools").addEventListener("change", event => chooseTool((event.target as HTMLInputElement).value as Tool));
 	element("allColours").addEventListener("change", showColours);
+	element("materials").addEventListener("change", readMaterial);
+	element("strength").addEventListener("input", readMaterial);
 	const travel = (step: "undo" | "redo") => {
 		if (!editor) return;
 		editor[step]();
@@ -295,7 +310,7 @@ async function start(): Promise<void> {
 		makeRoom();
 		if (current.tool === "pick") {
 			chooseTool("paint");
-			markColour();
+			showColours();
 		}
 	};
 
@@ -315,7 +330,12 @@ async function start(): Promise<void> {
 		get active() { return editing && editor?.tool !== "look"; },
 		begin(x, y) {
 			if (!this.active || !aim(x, y)) return false;
-			editor!.begin();
+			try {
+				editor!.begin();
+			} catch (error) {
+				showError(error as Error);
+				return false;
+			}
 			return draw(x, y);
 		},
 		draw,

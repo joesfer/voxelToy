@@ -23,7 +23,7 @@ const use = (editor: Editor, origin: Vector, direction: Vector) => {
 test("adds on top of the face that the ray hits, once for each stroke", () => {
 	const editor = floor();
 	editor.tool = "add";
-	editor.colour = 9;
+	editor.material = editor.materialOf(9);
 	editor.begin();
 	assert.deepEqual(use(editor, above(19, 19), down), [19, 1, 19]);
 	assert.deepEqual(use(editor, above(19, 19), down), [19, 1, 19]); // doesn't build a tower
@@ -61,7 +61,7 @@ test("undoes, redoes and cancels strokes", () => {
 	const editor = floor();
 	const original = editor.volume.voxels.slice();
 	editor.tool = "paint";
-	editor.colour = 9;
+	editor.material = editor.materialOf(9);
 	editor.begin();
 	for (const x of [18, 19, 20]) use(editor, above(x, 20), down);
 	editor.end();
@@ -89,7 +89,7 @@ test("makes room around the model, and the strokes move with it", () => {
 	volume.set(3, 3, 249, 6);
 	const editor = new Editor(volume);
 	editor.tool = "paint";
-	editor.colour = 9;
+	editor.material = editor.materialOf(9);
 	editor.begin();
 	editor.apply([0, 0, 0]);
 	editor.end();
@@ -111,4 +111,43 @@ test("knows where a point falls on the picture", () => {
 	const [x, y] = camera.project([eye[0] + 7 * direction[0], eye[1] + 7 * direction[1], eye[2] + 7 * direction[2]], 1.5)!;
 	assert.ok(Math.abs(x - 0.3) < 1e-9 && Math.abs(y + 0.6) < 1e-9);
 	assert.equal(camera.project([eye[0] - direction[0], eye[1] - direction[1], eye[2] - direction[2]], 1.5), undefined);
+});
+
+test("gives each new material an entry of the palette that nothing uses", () => {
+	const editor = floor();
+	editor.tool = "paint";
+	const gold = { colour: [200, 150, 10] as const, metal: 50, glow: 0 };
+	editor.material = gold;
+	editor.begin();
+	use(editor, above(18, 18), down);
+	editor.end();
+	const entry = editor.volume.get(18, 0, 18);
+	assert.notEqual(entry, 5);
+	assert.deepEqual(editor.materialOf(entry), gold);
+	assert.ok(editor.materialsChanged);
+	editor.takeChanges();
+	editor.undo(); // it could still come back
+	editor.material = { ...gold, metal: 0, glow: 10 };
+	editor.begin();
+	editor.cancel();
+	assert.deepEqual(editor.materialOf(entry), gold);
+	editor.redo();
+	editor.material = gold;
+	editor.begin(); // the same material again doesn't need another entry
+	use(editor, above(19, 18), down);
+	editor.end();
+	assert.equal(editor.volume.get(19, 0, 18), entry);
+	editor.tool = "pick";
+	editor.begin();
+	editor.apply([19, 0, 18]);
+	assert.deepEqual(editor.material, gold);
+});
+
+test("says so when there is no room for another material", () => {
+	const volume = new Volume([16, 16, 1], defaultPalette());
+	for (let i = 1; i < 256; i++) volume.set(i % 16, i >> 4, 0, i);
+	const editor = new Editor(volume);
+	editor.tool = "add";
+	editor.material = { colour: [1, 2, 3], metal: 0, glow: 0 };
+	assert.throws(() => editor.begin(), /255 materials/);
 });

@@ -6,6 +6,7 @@ It opens the `.vox` files of [MagicaVoxel](https://ephtracy.github.io/), lights 
 
 - Drag to turn around the model, and pinch or use the wheel to get closer. Click the picture first to use the wheel.
 - The pencil opens the tools to add, remove and paint. One finger, or the left button, uses the tool, and two fingers turn the camera. Ctrl+Z (or Cmd+Z) undoes, and with Shift it redoes.
+- New voxels can be matte, metal or glowing. A model has room for 255 materials, counting each colour.
 - The camera saves the picture, and the arrow saves the model as `.vox`.
 - Tap a voxel to focus on it. *Blur* opens the lens.
 - Two fingers, or the right button, move the camera sideways. Shift and drag looks around, and W, A, S and D walk.
@@ -41,7 +42,7 @@ The GPU and the page:
 Parameters:
 
 - `scene=autumn|graveyard|shop|monument|spheres` and `light=quarry|sky|night`.
-- `surface=0` for matte, or the sharpness of the reflections of a metal, `20` or `1000`.
+- `surface=-1` for the material of each voxel, `0` to make them all matte, or the sharpness of the reflections of a metal, `20` or `1000`.
 - `sampling=both|light|surface`.
 - `rotation=0..1`, `exposure=-3..3`, `bounces=1..8` and `blur=0..1`, as the sliders.
 - `edges=0|1` and `ground=0|1`.

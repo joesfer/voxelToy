@@ -12,7 +12,7 @@ export function parseVox(file) {
     let size;
     let voxels;
     let palette = defaultPalette();
-    const glows = [];
+    const materials = [];
     // All the chunks are children of the first one, which has no content of its own.
     for (let offset = headerSize + chunkHeaderSize; offset + chunkHeaderSize <= file.byteLength;) {
         const contentSize = data.getInt32(offset + 4, true);
@@ -33,7 +33,7 @@ export function parseVox(file) {
                 palette.set(new Uint8Array(file, content, 4 * 255), 4);
                 break;
             case "MATL":
-                glows.push([data.getInt32(content, true) & 255, readGlow(readDictionary(data, content + 4, content + contentSize))]);
+                materials.push([data.getInt32(content, true) & 255, readDictionary(data, content + 4, content + contentSize)]);
                 break;
         }
         offset = content + contentSize + childrenSize;
@@ -49,8 +49,10 @@ export function parseVox(file) {
         if (volume.contains(x, y, z))
             volume.set(x, y, z, colour);
     }
-    for (const [colour, glow] of glows)
-        volume.glow[colour] = glow;
+    for (const [colour, properties] of materials) {
+        volume.glow[colour] = readGlow(properties);
+        volume.metal[colour] = readMetal(properties);
+    }
     return volume;
 }
 /** Pairs of names and values, all of them text. */
@@ -82,6 +84,13 @@ function readGlow(material) {
     const glow = Number(material.get("_emit") ?? material.get("_weight") ?? 1) * 10 ** Number(material.get("_flux") ?? 0);
     return Number.isFinite(glow) ? Math.max(0, glow) : 0;
 }
+/** The roughness goes from 0 to 1. This is the usual way to turn it into the exponent of Blinn's distribution. */
+function readMetal(material) {
+    if (material.get("_type") !== "_metal")
+        return 0;
+    const roughness = Number(material.get("_rough") ?? 0.1);
+    return Number.isFinite(roughness) ? Math.max(1, Math.min(10_000, 2 / Math.max(roughness, 0.01) ** 4 - 2)) : 1000;
+}
 /** The opposite of parseVox. The free space around the model stays out, except for the space below it. */
 export function writeVox(volume) {
     const box = volume.filledBox();
@@ -106,6 +115,10 @@ export function writeVox(volume) {
         const flux = Math.max(0, Math.min(4, Math.ceil(Math.log10(glow))));
         return chunk("MATL", join([integers(colour), dictionary({ _type: "_emit", _emit: String(glow / 10 ** flux), _flux: String(flux) })]));
     });
+    for (const [colour, metal] of volume.metal.entries()) {
+        if (metal > 0)
+            materials.push(chunk("MATL", join([integers(colour), dictionary({ _type: "_metal", _weight: "1", _rough: String((2 / (metal + 2)) ** 0.25) })])));
+    }
     const children = join([
         chunk("SIZE", integers(width, depth, height)),
         chunk("XYZI", join([integers(voxels.length / 4), Uint8Array.from(voxels)])),

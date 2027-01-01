@@ -130,6 +130,7 @@ test("saves a model and reads it back", () => {
 	const volume = parseVox(read("models/shop.vox"));
 	volume.glow[45] = 60;
 	volume.glow[37] = 0.5;
+	volume.metal[8] = 200;
 	const [width, height, depth] = volume.size;
 	const roomy = volume.resized([width + 32, height + 16, depth + 32], [16, 0, 16]); // as the editor does
 	const again = parseVox(writeVox(roomy).buffer);
@@ -138,5 +139,6 @@ test("saves a model and reads it back", () => {
 	assert.deepEqual(again.voxels, volume.resized(again.size, [-box.low[0], 0, -box.low[2]]).voxels);
 	assert.deepEqual(again.palette.subarray(4), volume.palette.subarray(4));
 	assert.ok(Math.abs(again.glow[45] - 60) < 1e-4 && Math.abs(again.glow[37] - 0.5) < 1e-6);
+	assert.ok(Math.abs(again.metal[8] - 200) < 1e-2 && again.metal[45] === 0);
 	assert.throws(() => writeVox(new Volume([4, 4, 4], defaultPalette())), /nothing to save/);
 });

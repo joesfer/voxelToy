@@ -9,7 +9,7 @@ export type Strategy = "both" | "light" | "surface";
 
 export interface RenderSettings {
 	bounces: number;
-	/** 0 for matte surfaces. The higher it is, the more polished the metal. */
+	/** For all the voxels: 0 makes them matte, and the higher it is, the more polished the metal. Below 0, each voxel has its own. */
 	metalExponent: number;
 	edges: number;
 	/** In turns. */
@@ -72,11 +72,20 @@ export class Renderer {
 		this.voxels = this.upload(padded, GPUBufferUsage.STORAGE);
 		this.blocks = this.upload(volume.blocks, GPUBufferUsage.STORAGE);
 
-		const colours = new Float32Array(4 * 256);
-		colours.set([groundColour, groundColour, groundColour, 1]);
-		for (let i = 4; i < colours.length; i++) colours[i] = toLinear(volume.palette[i] / 255);
-		this.device.queue.writeBuffer(this.colours, 0, colours);
+		this.updateMaterials();
 		this.listGlowingFaces(volume);
+		this.restart();
+	}
+
+	/** Sends the palette again, after a change in the volume. */
+	updateMaterials(): void {
+		const { volume } = this;
+		if (!volume) return;
+		const colours = new Float32Array(4 * 256);
+		colours.set([groundColour, groundColour, groundColour, 0]);
+		for (let i = 4; i < colours.length; i++) colours[i] = i % 4 === 3 ? volume.metal[i >> 2] : toLinear(volume.palette[i] / 255);
+		this.device.queue.writeBuffer(this.colours, 0, colours);
+		this.facesChanged = true;
 		this.restart();
 	}
 
@@ -96,7 +105,7 @@ export class Renderer {
 			this.device.queue.writeBuffer(voxels, 4 * word, bytes);
 		}
 		for (const block of blockIndices) this.device.queue.writeBuffer(blocks, 4 * block, volume.blocks.slice(block, block + 1) as Uint32Array<ArrayBuffer>);
-		this.facesChanged = volume.glow.some(glow => glow > 0);
+		this.facesChanged ||= volume.glow.some(glow => glow > 0);
 		this.restart();
 	}
 

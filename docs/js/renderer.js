@@ -50,12 +50,21 @@ export class Renderer {
         padded.set(volume.voxels);
         this.voxels = this.upload(padded, GPUBufferUsage.STORAGE);
         this.blocks = this.upload(volume.blocks, GPUBufferUsage.STORAGE);
-        const colours = new Float32Array(4 * 256);
-        colours.set([groundColour, groundColour, groundColour, 1]);
-        for (let i = 4; i < colours.length; i++)
-            colours[i] = toLinear(volume.palette[i] / 255);
-        this.device.queue.writeBuffer(this.colours, 0, colours);
+        this.updateMaterials();
         this.listGlowingFaces(volume);
+        this.restart();
+    }
+    /** Sends the palette again, after a change in the volume. */
+    updateMaterials() {
+        const { volume } = this;
+        if (!volume)
+            return;
+        const colours = new Float32Array(4 * 256);
+        colours.set([groundColour, groundColour, groundColour, 0]);
+        for (let i = 4; i < colours.length; i++)
+            colours[i] = i % 4 === 3 ? volume.metal[i >> 2] : toLinear(volume.palette[i] / 255);
+        this.device.queue.writeBuffer(this.colours, 0, colours);
+        this.facesChanged = true;
         this.restart();
     }
     /** Sends the voxels that changed, after they have been written to the volume. */
@@ -76,7 +85,7 @@ export class Renderer {
         }
         for (const block of blockIndices)
             this.device.queue.writeBuffer(blocks, 4 * block, volume.blocks.slice(block, block + 1));
-        this.facesChanged = volume.glow.some(glow => glow > 0);
+        this.facesChanged ||= volume.glow.some(glow => glow > 0);
         this.restart();
     }
     listGlowingFaces(volume) {

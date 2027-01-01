@@ -33,6 +33,15 @@
 			<button type="button" id="undo" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9"/></svg></button>
 			<button type="button" id="redo" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.500 5.500 0 0 0 0 11h5"/></svg></button>
 		</div>
+		<fieldset id="materials">
+			<legend>Material</legend>
+			<div class="kinds">
+				<label><input type="radio" name="material" value="matte" checked> Matte</label>
+				<label><input type="radio" name="material" value="metal"> Metal</label>
+				<label><input type="radio" name="material" value="glow"> Glow</label>
+				<label id="strengthLabel" hidden><span id="strengthName">Polish</span> <input type="range" id="strength" min="0" max="1" step="0.1" value="0.5"></label>
+			</div>
+		</fieldset>
 		<div id="colours" class="colours" role="radiogroup" aria-label="Colour"></div>
 		<label><input type="checkbox" id="allColours"> All the colours</label>
 	</form>
@@ -59,9 +68,10 @@
 			</label>
 			<label>Surface
 				<select id="surface">
-					<option value="0">Matte</option>
-					<option value="20">Rough metal</option>
-					<option value="1000">Polished metal</option>
+					<option value="-1">Each its own</option>
+					<option value="0">All matte</option>
+					<option value="20">All rough metal</option>
+					<option value="1000">All polished metal</option>
 				</select>
 			</label>
 			<label>Sampling

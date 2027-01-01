@@ -10,6 +10,8 @@ export class Volume {
     palette;
     /** How many times brighter than its own colour each colour of the palette glows. 0 for the ones that don't. */
     glow = new Float32Array(256);
+    /** How sharp the reflections of each colour are, if it is a metal. 0 for the matte ones. */
+    metal = new Float32Array(256);
     /** How many voxels are filled in each block of 8 x 8 x 8. Rays skip the empty blocks. */
     blocks;
     blockCounts;
@@ -63,6 +65,7 @@ export class Volume {
     resized(size, move) {
         const result = new Volume(size, this.palette);
         result.glow.set(this.glow);
+        result.metal.set(this.metal);
         for (let index = 0, z = 0; z < this.size[2]; z++) {
             for (let y = 0; y < this.size[1]; y++) {
                 for (let x = 0; x < this.size[0]; x++, index++) {

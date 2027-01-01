@@ -33,6 +33,14 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 .tools { display: flex; gap: 6px; min-width: 0; }
 .tools label, .tools button { flex: 0 1 44px; min-width: 0; }
 #undo { margin-left: auto; }
+.kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.kinds label { height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.kinds label:has(:checked) { color: white; background: var(--accent); border-color: var(--accent); }
+.kinds label:has(:focus-visible) { outline: 2px solid var(--muted); outline-offset: 2px; }
+.kinds [type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+#strengthLabel { flex: 1 1 150px; min-width: 0; padding: 0 0 0 4px; border: 0; outline: 0; }
+#strengthLabel[hidden] { display: none; }
+#strength { flex: 1; min-width: 0; }
 .tools label { border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
 .tools label:has(:checked) { color: white; background: var(--accent); border-color: var(--accent); }
 .tools label:has(:focus-visible) { outline: 2px solid var(--muted); outline-offset: 2px; }

@@ -7,7 +7,7 @@ struct Settings {
   forward: vec3f,
   focalDistance: f32,
   right: vec3f,
-  metalExponent: f32, // 0 for matte surfaces
+  metalExponent: f32, // for all the voxels: 0 makes them matte, and below 0 each has its own
   up: vec3f,
   edges: f32,         // how dark the edges of the voxels are drawn, from 0 to 1
   gridSize: vec3i,
@@ -185,7 +185,7 @@ fn cellPdf(cell: vec2i, sine: f32) -> f32 {
 }
 `;
 const surfaceShader = /* wgsl */ `
-@group(0) @binding(5) var<uniform> colours: array<vec4f, 256>;
+@group(0) @binding(5) var<uniform> colours: array<vec4f, 256>; // and the exponent of the metals
 
 struct Surface {
   normal: vec3f,
@@ -306,7 +306,9 @@ fn surfaceAt(hit: Hit, position: vec3f) -> Surface {
     let toEdge = abs(fract(position) - 0.5) * (1 - abs(hit.normal));
     if (max(toEdge.x, max(toEdge.y, toEdge.z)) > 0.46) { colour *= 1 - settings.edges; }
   }
-  return Surface(hit.normal, colour, select(settings.metalExponent, 0, hit.material == 0));
+  var exponent = colours[hit.material].w;
+  if (settings.metalExponent >= 0 && hit.material != 0) { exponent = settings.metalExponent; }
+  return Surface(hit.normal, colour, exponent);
 }
 
 fn radianceAlong(firstOrigin: vec3f, firstDirection: vec3f) -> vec3f {

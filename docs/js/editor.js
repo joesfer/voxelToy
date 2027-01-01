@@ -5,15 +5,24 @@ const margin = 16; // free space to build in, around the model
 export class Editor {
     volume;
     tool = "look";
-    colour = 1;
+    material;
+    /** Whether the palette changed since the last call to takeChanges. */
+    materialsChanged = false;
     ground = true;
     /** The changes since the last call to takeChanges. */
     pending = [];
+    entry = 0; // of the palette, for the current stroke
     stroke;
     done = [];
     undone = [];
     constructor(volume) {
         this.volume = volume;
+        this.material = this.materialOf(mostUsed(volume));
+    }
+    /** The material of an entry of the palette. */
+    materialOf(entry) {
+        const { palette, metal, glow } = this.volume;
+        return { colour: [palette[4 * entry], palette[4 * entry + 1], palette[4 * entry + 2]], metal: metal[entry], glow: glow[entry] };
     }
     get canUndo() { return this.done.length > 0; }
     get canRedo() { return this.undone.length > 0; }
@@ -37,6 +46,8 @@ export class Editor {
         return this.volume.contains(...voxel) ? { voxel, face: { voxel: [voxel[0], -1, voxel[2]], normal: [0, 1, 0] } } : undefined;
     }
     begin() {
+        if (this.tool === "add" || this.tool === "paint")
+            this.entry = this.findEntry(this.material);
         this.stroke = new Map();
     }
     /** Uses the tool on a voxel. */
@@ -44,13 +55,13 @@ export class Editor {
         const before = this.volume.get(...voxel);
         if (this.tool === "pick") {
             if (before !== 0)
-                this.colour = before;
+                this.material = this.materialOf(before);
             return;
         }
         const key = voxel.join();
         if (!this.stroke || this.stroke.has(key))
             return;
-        const after = this.tool === "remove" ? 0 : this.colour;
+        const after = this.tool === "remove" ? 0 : this.entry;
         if (after === before)
             return;
         const change = { voxel, before, after };
@@ -80,6 +91,7 @@ export class Editor {
     takeChanges() {
         const changes = this.pending;
         this.pending = [];
+        this.materialsChanged = false;
         return changes;
     }
     /**
@@ -109,6 +121,32 @@ export class Editor {
         this.pending = [];
         return before;
     }
+    /** A voxel only stores an entry of the palette, so each material needs one. If it's new, it takes one that nothing uses. */
+    findEntry(material) {
+        const { volume } = this;
+        const same = (a, b) => Math.abs(a - b) <= 1e-3 * Math.max(a, b);
+        const matches = (entry) => {
+            const other = this.materialOf(entry);
+            return other.colour.every((value, i) => value === material.colour[i]) && same(other.metal, material.metal) && same(other.glow, material.glow);
+        };
+        for (let entry = 1; entry < 256; entry++)
+            if (matches(entry))
+                return entry;
+        const used = new Set(volume.voxels);
+        for (const stroke of [...this.done, ...this.undone])
+            for (const { before, after } of stroke)
+                used.add(before).add(after);
+        for (let entry = 255; entry > 0; entry--) {
+            if (used.has(entry))
+                continue;
+            volume.palette.set([...material.colour, 255], 4 * entry);
+            volume.metal[entry] = material.metal;
+            volume.glow[entry] = material.glow;
+            this.materialsChanged = true;
+            return entry;
+        }
+        throw new Error("This model already has 255 materials, and there is no room for more.");
+    }
     step(from, to, direction) {
         if (this.stroke)
             return;
@@ -123,5 +161,12 @@ export class Editor {
         this.volume.set(...change.voxel, change.after);
         this.pending.push(change);
     }
+}
+function mostUsed(volume) {
+    const counts = new Uint32Array(256);
+    for (const entry of volume.voxels)
+        counts[entry]++;
+    counts[0] = 0;
+    return Math.max(1, counts.indexOf(Math.max(...counts)));
 }
 const reverse = ({ voxel, before, after }) => ({ voxel, before: after, after: before });

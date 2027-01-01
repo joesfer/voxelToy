@@ -3,6 +3,15 @@ import { Volume } from "./volume.ts";
 
 export type Tool = "look" | "add" | "remove" | "paint" | "pick";
 
+/** What to build or paint with. */
+export interface Material {
+	/** Red, green and blue from 0 to 255, as in an image file. */
+	colour: Vector;
+	/** See Volume. At most one of them is over 0. */
+	metal: number;
+	glow: number;
+}
+
 export interface Change {
 	voxel: Vector;
 	before: number;
@@ -24,16 +33,26 @@ const margin = 16; // free space to build in, around the model
 export class Editor {
 	volume: Volume;
 	tool: Tool = "look";
-	colour = 1;
+	material: Material;
+	/** Whether the palette changed since the last call to takeChanges. */
+	materialsChanged = false;
 	ground = true;
 	/** The changes since the last call to takeChanges. */
 	private pending: Change[] = [];
+	private entry = 0; // of the palette, for the current stroke
 	private stroke: Map<string, Change> | undefined;
 	private done: Change[][] = [];
 	private undone: Change[][] = [];
 
 	constructor(volume: Volume) {
 		this.volume = volume;
+		this.material = this.materialOf(mostUsed(volume));
+	}
+
+	/** The material of an entry of the palette. */
+	materialOf(entry: number): Material {
+		const { palette, metal, glow } = this.volume;
+		return { colour: [palette[4 * entry], palette[4 * entry + 1], palette[4 * entry + 2]], metal: metal[entry], glow: glow[entry] };
 	}
 
 	get canUndo(): boolean { return this.done.length > 0; }
@@ -58,6 +77,7 @@ export class Editor {
 	}
 
 	begin(): void {
+		if (this.tool === "add" || this.tool === "paint") this.entry = this.findEntry(this.material);
 		this.stroke = new Map();
 	}
 
@@ -65,12 +85,12 @@ export class Editor {
 	apply(voxel: Vector): void {
 		const before = this.volume.get(...voxel);
 		if (this.tool === "pick") {
-			if (before !== 0) this.colour = before;
+			if (before !== 0) this.material = this.materialOf(before);
 			return;
 		}
 		const key = voxel.join();
 		if (!this.stroke || this.stroke.has(key)) return;
-		const after = this.tool === "remove" ? 0 : this.colour;
+		const after = this.tool === "remove" ? 0 : this.entry;
 		if (after === before) return;
 		const change = { voxel, before, after };
 		this.stroke.set(key, change);
@@ -103,6 +123,7 @@ export class Editor {
 	takeChanges(): Change[] {
 		const changes = this.pending;
 		this.pending = [];
+		this.materialsChanged = false;
 		return changes;
 	}
 
@@ -132,6 +153,29 @@ export class Editor {
 		return before;
 	}
 
+	/** A voxel only stores an entry of the palette, so each material needs one. If it's new, it takes one that nothing uses. */
+	private findEntry(material: Material): number {
+		const { volume } = this;
+		const same = (a: number, b: number) => Math.abs(a - b) <= 1e-3 * Math.max(a, b);
+		const matches = (entry: number) => {
+			const other = this.materialOf(entry);
+			return other.colour.every((value, i) => value === material.colour[i]) && same(other.metal, material.metal) && same(other.glow, material.glow);
+		};
+		for (let entry = 1; entry < 256; entry++) if (matches(entry)) return entry;
+
+		const used = new Set<number>(volume.voxels);
+		for (const stroke of [...this.done, ...this.undone]) for (const { before, after } of stroke) used.add(before).add(after);
+		for (let entry = 255; entry > 0; entry--) {
+			if (used.has(entry)) continue;
+			volume.palette.set([...material.colour, 255], 4 * entry);
+			volume.metal[entry] = material.metal;
+			volume.glow[entry] = material.glow;
+			this.materialsChanged = true;
+			return entry;
+		}
+		throw new Error("This model already has 255 materials, and there is no room for more.");
+	}
+
 	private step(from: Change[][], to: Change[][], direction: (change: Change) => Change): void {
 		if (this.stroke) return;
 		const stroke = from.pop();
@@ -144,6 +188,13 @@ export class Editor {
 		this.volume.set(...change.voxel, change.after);
 		this.pending.push(change);
 	}
+}
+
+function mostUsed(volume: Volume): number {
+	const counts = new Uint32Array(256);
+	for (const entry of volume.voxels) counts[entry]++;
+	counts[0] = 0;
+	return Math.max(1, counts.indexOf(Math.max(...counts)));
 }
 
 const reverse = ({ voxel, before, after }: Change): Change => ({ voxel, before: after, after: before });
