@@ -12,6 +12,7 @@ export function parseVox(file) {
     let size;
     let voxels;
     let palette = defaultPalette();
+    const glows = [];
     // All the chunks are children of the first one, which has no content of its own.
     for (let offset = headerSize + chunkHeaderSize; offset + chunkHeaderSize <= file.byteLength;) {
         const contentSize = data.getInt32(offset + 4, true);
@@ -31,6 +32,9 @@ export function parseVox(file) {
                 palette = new Uint8Array(4 * 256);
                 palette.set(new Uint8Array(file, content, 4 * 255), 4);
                 break;
+            case "MATL":
+                glows.push([data.getInt32(content, true) & 255, readGlow(readDictionary(data, content + 4, content + contentSize))]);
+                break;
         }
         offset = content + contentSize + childrenSize;
     }
@@ -45,7 +49,38 @@ export function parseVox(file) {
         if (volume.contains(x, y, z))
             volume.set(x, y, z, colour);
     }
+    for (const [colour, glow] of glows)
+        volume.glow[colour] = glow;
     return volume;
+}
+/** Pairs of names and values, all of them text. */
+function readDictionary(data, offset, end) {
+    const number = () => {
+        if (offset + 4 > end)
+            throw new Error("The .vox file is damaged.");
+        offset += 4;
+        return data.getInt32(offset - 4, true);
+    };
+    const text = () => {
+        const length = number();
+        if (length < 0 || offset + length > end)
+            throw new Error("The .vox file is damaged.");
+        offset += length;
+        return new TextDecoder().decode(new Uint8Array(data.buffer, offset - length, length));
+    };
+    const result = new Map();
+    for (let count = number(); count > 0; count--) {
+        const name = text();
+        result.set(name, text());
+    }
+    return result;
+}
+/** The format doesn't say how bright these numbers are. Here each step of the flux, from 0 to 4, is 10 times brighter. */
+function readGlow(material) {
+    if (material.get("_type") !== "_emit")
+        return 0;
+    const glow = Number(material.get("_emit") ?? material.get("_weight") ?? 1) * 10 ** Number(material.get("_flux") ?? 0);
+    return Number.isFinite(glow) ? Math.max(0, glow) : 0;
 }
 /** The colours of the files that don't bring their own: a cube of 6 x 6 x 6 colours, and then ramps of red, green, blue and grey. */
 export function defaultPalette() {

@@ -21,7 +21,6 @@ struct Settings {
   ground: u32,
   exposure: f32,
   faceCount: i32,     // how many faces glow
-  candidates: i32,
 }
 @group(0) @binding(0) var<uniform> settings: Settings;
 `;
@@ -240,6 +239,9 @@ const glowShader = /* wgsl */ `
 @group(0) @binding(8) var<storage, read> faces: array<u32>; // see glow.ts
 @group(0) @binding(9) var<storage, read> faceSums: array<f32>;
 
+/** How many faces to compare at each bounce. Reading the list is cheap next to sending a ray. */
+const faceCandidates = 8;
+
 struct FaceSample {
   position: vec3f,
   normal: vec3f,
@@ -333,7 +335,7 @@ fn radianceAlong(firstOrigin: vec3f, firstDirection: vec3f) -> vec3f {
     if (glow.w > 0) {
       var weight = 1f;
       if (bounce > 0 && settings.strategy == 0) {
-        weight = powerHeuristic(surfacePdf, f32(settings.candidates) * facePdf(hit.material, hit.distance, dot(toEye, hit.normal)));
+        weight = powerHeuristic(surfacePdf, f32(faceCandidates) * facePdf(hit.material, hit.distance, dot(toEye, hit.normal)));
       }
       if (bounce > 0 && settings.strategy == 1) { weight = 0; }
       radiance += weight * throughput * glow.rgb;
@@ -373,7 +375,7 @@ fn glowingLight(surface: Surface, position: vec3f, toEye: vec3f) -> vec3f {
   var chosenValue = 0f;
   var chosenDirection = vec3f(0);
   var chosenDistance = 0f;
-  for (var i = 0; i < settings.candidates; i++) {
+  for (var i = 0; i < faceCandidates; i++) {
     let face = sampleFace(vec3f(random2(), random()));
     let toFace = face.position - position;
     let distance = length(toFace);
@@ -383,7 +385,7 @@ fn glowingLight(surface: Surface, position: vec3f, toEye: vec3f) -> vec3f {
     let reflection = reflected(surface, toEye, direction);
     if (reflection.pdf <= 0) { continue; }
     let pdf = facePdf(face.material, distance, cosine);
-    let weight = select(1, powerHeuristic(f32(settings.candidates) * pdf, reflection.pdf), settings.strategy == 0);
+    let weight = select(1, powerHeuristic(f32(faceCandidates) * pdf, reflection.pdf), settings.strategy == 0);
     let light = weight * reflection.colour * glows[face.material].rgb / pdf;
     let value = light.x + light.y + light.z;
     total += value;
@@ -397,7 +399,7 @@ fn glowingLight(surface: Surface, position: vec3f, toEye: vec3f) -> vec3f {
   if (chosenValue <= 0) { return vec3f(0); }
   let hit = trace(position, chosenDirection);
   if (hit.distance >= 0 && hit.distance < chosenDistance - 1e-2) { return vec3f(0); }
-  return chosen / chosenValue * total / f32(settings.candidates);
+  return chosen / chosenValue * total / f32(faceCandidates);
 }
 
 @compute @workgroup_size(8, 8)

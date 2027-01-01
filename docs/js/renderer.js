@@ -169,7 +169,6 @@ export class Renderer {
         integers[30] = Number(render.ground);
         floats[31] = render.exposure;
         integers[32] = this.faceCount;
-        integers[33] = render.candidates;
         this.settings[slot] ??= this.device.createBuffer({ size: settingsSize, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         this.device.queue.writeBuffer(this.settings[slot], 0, data);
     }

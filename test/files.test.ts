@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { buildLightTable, gradientSky, parseHdr } from "../src/environment.ts";
+import { findGlowingFaces } from "../src/glow.ts";
+import { Volume } from "../src/volume.ts";
 import { spheres } from "../src/spheres.ts";
 import { defaultPalette, parseVox } from "../src/vox.ts";
 import { Camera } from "../src/camera.ts";
@@ -78,4 +80,48 @@ test("the camera sees the whole box", () => {
 		}
 		assert.ok(widest < 1 && widest > 0.75, `${widest}`);
 	}
+});
+
+test("reads which colours glow", () => {
+	const bytes: number[] = [];
+	const number = (value: number) => bytes.push(...new Uint8Array(new Int32Array([value]).buffer));
+	const letters = (text: string) => bytes.push(...new TextEncoder().encode(text));
+	const chunk = (name: string, content: () => void) => {
+		letters(name);
+		const start = bytes.length;
+		number(0);
+		number(0);
+		content();
+		bytes.splice(start, 4, ...new Uint8Array(new Int32Array([bytes.length - start - 8]).buffer));
+	};
+	letters("VOX ");
+	number(150);
+	chunk("MAIN", () => {});
+	chunk("SIZE", () => [2, 1, 1].forEach(number));
+	chunk("XYZI", () => { number(1); bytes.push(1, 0, 0, 7); });
+	const material = (id: number, pairs: string[]) => chunk("MATL", () => {
+		number(id);
+		number(pairs.length / 2);
+		for (const text of pairs) { number(text.length); letters(text); }
+	});
+	material(7, ["_type", "_emit", "_emit", "0.5", "_flux", "1"]);
+	material(8, ["_type", "_diffuse", "_emit", "0.5"]);
+	const volume = parseVox(Uint8Array.from(bytes).buffer);
+	assert.equal(volume.get(1, 0, 0), 7);
+	assert.deepEqual([volume.glow[7], volume.glow[8]], [5, 0]);
+});
+
+test("lists the uncovered faces of the voxels that glow", () => {
+	const volume = new Volume([4, 4, 4], defaultPalette());
+	volume.glow[1] = 1;
+	volume.glow[2] = 3;
+	volume.set(1, 1, 1, 1);
+	volume.set(2, 1, 1, 2); // covers one face of the other, and the other way round
+	volume.set(0, 0, 0, 9); // doesn't glow
+	const { count, sums, chances } = findGlowingFaces(volume);
+	assert.equal(count, 10);
+	assert.equal(sums.length, 11);
+	assert.ok(Math.abs(sums[10] - 1) < 1e-6);
+	assert.ok(Math.abs(5 * chances[1] + 5 * chances[2] - 1) < 1e-6);
+	assert.equal(chances[9], 0);
 });

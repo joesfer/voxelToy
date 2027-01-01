@@ -8,6 +8,10 @@ const maxSamples = 2000;
 const stillFrameTime = 14; // milliseconds of GPU work in each frame
 const movingFrameTime = 25;
 const movingDelay = 200;
+/** The colours of the palette that glow in our scenes, and how much. */
+const glows = {
+    shop: [[45, 60], [37, 2], [151, 6], [67, 6], [158, 1.5]], // street lamps, windows and signs
+};
 const element = (id) => document.getElementById(id);
 const canvas = element("view");
 const status = element("status");
@@ -32,9 +36,8 @@ async function loadScene(name) {
     if (name === "spheres")
         return spheres(128, 90);
     const volume = parseVox(await load(`models/${name}.vox`));
-    if (name === "shop")
-        for (const [colour, glow] of [[45, 60], [37, 2], [151, 6], [67, 6], [158, 1.5]])
-            volume.glow[colour] = glow;
+    for (const [colour, glow] of glows[name] ?? [])
+        volume.glow[colour] = glow;
     return volume;
 }
 async function loadLight(name) {
@@ -123,7 +126,6 @@ async function start() {
             strategy: menu("sampling").value,
             ground: input("ground").checked,
             exposure: 2 ** Number(input("exposure").value),
-            candidates: Number(parameters.get("candidates") ?? 8),
         };
         // In voxels, relative to the size of the picture so that it looks the same up close.
         camera.lensRadius = 0.03 * Number(input("blur").value) ** 2 * camera.distance;

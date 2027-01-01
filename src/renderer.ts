@@ -17,8 +17,6 @@ export interface RenderSettings {
 	strategy: Strategy;
 	ground: boolean;
 	exposure: number;
-	/** How many glowing faces to compare at each bounce, before sending a ray to one of them. */
-	candidates: number;
 }
 
 const settingsSize = 144;
@@ -38,7 +36,7 @@ export class Renderer {
 	private readonly glows: GPUBuffer;
 	private faces: GPUBuffer | undefined;
 	private faceSums: GPUBuffer | undefined;
-	faceCount = 0;
+	private faceCount = 0;
 	private readonly displayScale: GPUBuffer;
 	private readonly settings: GPUBuffer[] = [];
 	private voxels: GPUBuffer | undefined;
@@ -198,7 +196,6 @@ export class Renderer {
 		integers[30] = Number(render.ground);
 		floats[31] = render.exposure;
 		integers[32] = this.faceCount;
-		integers[33] = render.candidates;
 		this.settings[slot] ??= this.device.createBuffer({ size: settingsSize, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 		this.device.queue.writeBuffer(this.settings[slot], 0, data);
 	}

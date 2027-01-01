@@ -79,6 +79,22 @@ const results = await page.evaluate(async () => {
 		check(name, Math.max(...means) / Math.min(...means) < 1.005, means.map(m => m.toFixed(4)).join(" "));
 	}
 
+	// The same for voxels that glow, at night.
+	const night = gradientSky([0.01, 0.015, 0.03], [0.004, 0.005, 0.008]);
+	const shop = parseVox(await load("models/shop.vox"));
+	shop.glow[37] = 2;
+	shop.glow[45] = 60;
+	const lamp = new Volume([9, 9, 9], new Uint8Array(1024).fill(255));
+	lamp.glow[1] = 10;
+	lamp.set(4, 6, 4, 1);
+	for (const [name, volume, settings, samples] of [["one lamp", lamp, {}, [256, 256, 2048]], ["shop at night", shop, {}, [256, 256, 1024]], ["shop at night, metal", shop, { metalExponent: 30 }, [256, 256, 1024]]]) {
+		const means = [];
+		for (const [i, strategy] of ["both", "light", "surface"].entries()) means.push(mean(await render(volume, night, { ...settings, strategy }, samples[i])));
+		// With only the light, the corners next to a lamp are rarely found and very bright, so the average takes long to settle.
+		const [both, light, surface] = means;
+		check(name, Math.abs(both / surface - 1) < 0.01 && Math.abs(light / surface - 1) < 0.04, means.map(m => m.toFixed(4)).join(" "));
+	}
+
 	// The GPU has to find the same voxels as the plain traversal on the CPU.
 	const count = 20000;
 	const rays = new Float32Array(8 * count);
@@ -98,7 +114,7 @@ const results = await page.evaluate(async () => {
 		device.queue.writeBuffer(result, 0, data);
 		return result;
 	};
-	const settings = new Int32Array(32);
+	const settings = new Int32Array(36);
 	settings.set(autumn.size, 16);
 	settings.set(autumn.blockCounts, 20);
 	const pipeline = device.createComputePipeline({ layout: "auto", compute: { module: device.createShaderModule({ code: `

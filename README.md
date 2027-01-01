@@ -17,6 +17,7 @@ The voxels and the light, which don't depend on the browser:
 - `src/volume.ts`: the grid, one byte for each voxel, and a ray through it.
 - `src/vox.ts`: reads `.vox` files.
 - `src/environment.ts`: reads `.hdr` pictures, and builds the table to pick directions where the light is.
+- `src/glow.ts`: lists the faces of the voxels that glow.
 - `src/camera.ts`, `src/spheres.ts`, `src/vector.ts`: the camera, the pile of spheres, and the vectors.
 
 The GPU and the page:
@@ -36,7 +37,7 @@ The GPU and the page:
 
 Parameters:
 
-- `scene=autumn|graveyard|shop|monument|spheres` and `light=quarry|sky`.
+- `scene=autumn|graveyard|shop|monument|spheres` and `light=quarry|sky|night`.
 - `surface=0` for matte, or the sharpness of the reflections of a metal, `20` or `1000`.
 - `sampling=both|light|surface`.
 - `rotation=0..1`, `exposure=-3..3`, `bounces=1..8` and `blur=0..1`, as the sliders.
