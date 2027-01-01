@@ -54,6 +54,11 @@ label { display: inline-flex; align-items: center; gap: 6px; }
 .chosen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px 24px; }
 .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 4px 24px; }
 .chosen label, .sliders label { display: grid; grid-template-columns: 7em minmax(0, 1fr); }
+#mesh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-bottom: 12px; }
+#mesh[hidden] { display: none; }
+#mesh label:first-child { flex: 1 1 260px; }
+#size { flex: 1; min-width: 0; min-height: 32px; }
+#sizeValue { min-width: 3ch; font-variant-numeric: tabular-nums; }
 .sliders input { width: 100%; min-height: 32px; }
 input { accent-color: var(--accent); }
 

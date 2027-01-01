@@ -1,11 +1,13 @@
 import { Camera } from "./camera.js";
 import { Editor } from "./editor.js";
 import { gradientSky, parseHdr } from "./environment.js";
+import { parseMtl, parseObj } from "./mesh.js";
 import { Renderer } from "./renderer.js";
 import { spheres } from "./spheres.js";
 import { controlCamera } from "./view.js";
 import { parseVox, writeVox } from "./vox.js";
 import { add } from "./vector.js";
+import { voxelize } from "./voxelizer.js";
 const maxSamples = 2000;
 const stillFrameTime = 14; // milliseconds of GPU work in each frame
 const movingFrameTime = 25;
@@ -34,26 +36,53 @@ async function load(path) {
         throw new Error(`A file didn't load (${response.status}).`);
     return response.arrayBuffer();
 }
+/** Turns a mesh into voxels, as the controls say. */
+function voxelizeMesh(mesh) {
+    const volume = voxelize(mesh, { size: Number(input("size").value), fill: input("fill").checked, zUp: input("zUp").checked });
+    return { volume, mesh };
+}
 async function loadScene(name) {
     if (name === "spheres")
-        return spheres(128, 90);
+        return { volume: spheres(128, 90) };
+    if (name === "cow")
+        return voxelizeMesh(parseObj(new TextDecoder().decode(await load("models/cow.obj"))));
     const volume = parseVox(await load(`models/${name}.vox`));
     for (const [colour, glow] of glows[name] ?? [])
         volume.glow[colour] = glow;
-    return volume;
+    return { volume };
+}
+/** Opens a .vox file, or an .obj file with the .mtl files that have its colours. */
+async function openScene(files) {
+    const find = (extension) => files.filter(chosen => chosen.name.toLowerCase().endsWith(extension));
+    const [obj] = find(".obj");
+    if (!obj) {
+        const [vox] = find(".vox");
+        if (!vox)
+            throw new Error("Choose a .vox or an .obj file.");
+        return { volume: parseVox(await vox.arrayBuffer()) };
+    }
+    const mesh = parseObj(await obj.text());
+    const libraries = find(".mtl");
+    for (const library of libraries)
+        for (const [name, colour] of parseMtl(await library.text()))
+            mesh.colours.set(name, colour);
+    if (mesh.libraries.length > 0 && libraries.length === 0)
+        showMessage(`The colours are in ${mesh.libraries.join(" and ")}. To have them, choose both files together.`, 10);
+    return voxelizeMesh(mesh);
 }
 async function loadLight(name) {
     if (name === "night")
         return gradientSky([0.01, 0.015, 0.03], [0.004, 0.005, 0.008]);
     return name === "sky" ? gradientSky([1.2, 1.47, 1.58], [0.3, 0.25, 0.2]) : parseHdr(await load(`lights/${name}.hdr`));
 }
-/** A menu whose last option opens a file. */
+/** A menu whose last option opens a file. Without an extension, it can open several. */
 function fileMenu(id, extension, load, parse, use) {
     const select = menu(id);
     let current = select.value;
     let request = 0;
     const attempt = async (name, work) => {
         const turn = ++request;
+        keepStatusUntil = 0;
         try {
             const item = await work();
             if (turn !== request)
@@ -74,15 +103,16 @@ function fileMenu(id, extension, load, parse, use) {
         }
         select.value = current;
         file.accept = extension;
+        file.multiple = extension === "";
         file.value = "";
         file.onchange = () => {
-            const chosen = file.files?.[0];
-            if (!chosen)
+            const chosen = [...file.files ?? []];
+            if (chosen.length === 0)
                 return;
             attempt("file", async () => {
-                const item = parse(await chosen.arrayBuffer());
+                const item = await parse(chosen);
                 const option = select.querySelector('[value="file"]') ?? new Option("", "file");
-                option.textContent = chosen.name;
+                option.textContent = (chosen.find(({ name }) => !/\.mtl$/i.test(name)) ?? chosen[0]).name;
                 select.add(option, select.options.length - 1);
                 return item;
             });
@@ -131,12 +161,12 @@ async function start() {
     for (const id of ["yaw", "pitch"])
         if (parameters.has(id))
             camera[id] = Number(parameters.get(id));
-    for (const id of ["surface", "sampling", "rotation", "exposure", "bounces", "blur"]) {
+    for (const id of ["surface", "sampling", "rotation", "exposure", "bounces", "blur", "size"]) {
         const value = parameters.get(id);
         if (value !== null)
             element(id).value = value;
     }
-    for (const id of ["edges", "ground"])
+    for (const id of ["edges", "ground", "fill"])
         if (parameters.has(id))
             input(id).checked = parameters.get(id) === "1";
     const readSettings = () => {
@@ -167,16 +197,36 @@ async function start() {
             restart();
     });
     element("settings").addEventListener("submit", event => event.preventDefault());
-    const useScene = fileMenu("scene", ".vox", loadScene, parseVox, loaded => {
+    let mesh;
+    const showScene = (scene) => {
+        mesh = scene.mesh;
+        const loaded = scene.volume;
         editor = new Editor(loaded);
+        element("mesh").hidden = mesh === undefined;
         allColours = Array.from({ length: 255 }, (_, i) => editor.materialOf(i + 1).colour);
         renderer.setVolume(loaded);
         camera.frame(loaded.size, aspect());
         restart();
         if (editing)
             startEditing();
+    };
+    // No extension, because phones may not let you choose the ones that they don't know.
+    const useScene = fileMenu("scene", "", loadScene, openScene, showScene);
+    const showSize = () => { element("sizeValue").textContent = input("size").value; };
+    showSize();
+    element("size").addEventListener("input", showSize);
+    element("mesh").addEventListener("submit", event => event.preventDefault());
+    element("mesh").addEventListener("change", () => {
+        if (!mesh)
+            return;
+        try {
+            showScene(voxelizeMesh(mesh));
+        }
+        catch (error) {
+            showError(error);
+        }
     });
-    const useLight = fileMenu("light", ".hdr", loadLight, parseHdr, loaded => {
+    const useLight = fileMenu("light", ".hdr", loadLight, async ([chosen]) => parseHdr(await chosen.arrayBuffer()), loaded => {
         renderer.setEnvironment(loaded);
         changed = true;
     });
@@ -254,6 +304,8 @@ async function start() {
             renderer.updateVoxels(changes.map(change => change.voxel));
             changed = true;
         }
+        // Making the voxels again would lose the strokes.
+        element("mesh").hidden = mesh === undefined || editor.canUndo;
         element("undo").disabled = !editor.canUndo;
         element("redo").disabled = !editor.canRedo;
     };
@@ -366,7 +418,7 @@ async function start() {
         if (!editor)
             return;
         try {
-            const name = menu("scene").selectedOptions[0].text.trim().replace(/\.vox$/i, "").toLowerCase();
+            const name = menu("scene").selectedOptions[0].text.trim().replace(/\.(vox|obj)$/i, "").toLowerCase();
             download(new Blob([writeVox(editor.volume)], { type: "application/octet-stream" }), `${name}.vox`);
         }
         catch (error) {

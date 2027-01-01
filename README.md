@@ -2,11 +2,12 @@
 
 A path tracer for voxels that runs in the browser, on WebGPU: [try it here](https://joesfer.github.io/voxelToy/).
 
-It opens the `.vox` files of [MagicaVoxel](https://ephtracy.github.io/), lights them with a sky or an `.hdr` picture, and simulates how the light bounces around. The image starts out noisy, and gets cleaner while you watch. How it works is explained in [VoxelToy](https://publish.obsidian.md/joesfer/voxeltoy).
+It opens the `.vox` files of [MagicaVoxel](https://ephtracy.github.io/), or turns `.obj` meshes into voxels. It lights them with a sky or an `.hdr` picture, and simulates how the light bounces around. The image starts out noisy, and gets cleaner while you watch. How it works is explained in [VoxelToy](https://publish.obsidian.md/joesfer/voxeltoy).
 
 - Drag to turn around the model, and pinch or use the wheel to get closer. Click the picture first to use the wheel.
 - The pencil opens the tools to add, remove and paint. One finger, or the left button, uses the tool, and two fingers turn the camera. Ctrl+Z (or Cmd+Z) undoes, and with Shift it redoes.
 - New voxels can be matte, metal or glowing. A model has room for 255 materials, counting each colour.
+- To open a mesh, choose its `.obj` file. To have its colours too, choose the `.mtl` file with it. Textures aren't read. You can set how many voxels the longest side takes, and if it's solid or hollow, until you edit the voxels.
 - The camera saves the picture, and the arrow saves the model as `.vox`.
 - Tap a voxel to focus on it. *Blur* opens the lens.
 - Two fingers, or the right button, move the camera sideways. Shift and drag looks around, and W, A, S and D walk.
@@ -19,6 +20,8 @@ The voxels and the light, which don't depend on the browser:
 
 - `src/volume.ts`: the grid, one byte for each voxel, and a ray through it.
 - `src/vox.ts`: reads and writes `.vox` files.
+- `src/mesh.ts`: reads `.obj` and `.mtl` files.
+- `src/voxelizer.ts`: turns a mesh into voxels. It marks the surface, and then fills what can't be reached from outside.
 - `src/environment.ts`: reads `.hdr` pictures, and builds the table to pick directions where the light is.
 - `src/glow.ts`: lists the faces of the voxels that glow.
 - `src/editor.ts`: the tools, and the strokes to undo.
@@ -30,7 +33,7 @@ The GPU and the page:
 - `src/renderer.ts`: buffers, pipelines and passes.
 - `src/view.ts`, `src/app.ts`: the controls and the page.
 
-`npm test` checks the files, the tables, the camera and the editor. `node test/render.mjs` checks the shaders in headless Chrome: a white cube under a white sky has to disappear, three ways to sample the light have to agree, and the rays have to hit the same voxels as on the CPU.
+`npm test` checks the files, the voxels made from meshes, the tables, the camera and the editor. `node test/render.mjs` checks the shaders in headless Chrome: a white cube under a white sky has to disappear, three ways to sample the light have to agree, and the rays have to hit the same voxels as on the CPU.
 
 ## Embedding it
 
@@ -41,11 +44,12 @@ The GPU and the page:
 
 Parameters:
 
-- `scene=autumn|graveyard|shop|monument|spheres` and `light=quarry|sky|night`.
+- `scene=autumn|graveyard|shop|monument|spheres|cow` and `light=quarry|sky|night`.
 - `surface=-1` for the material of each voxel, `0` to make them all matte, or the sharpness of the reflections of a metal, `20` or `1000`.
 - `sampling=both|light|surface`.
 - `rotation=0..1`, `exposure=-3..3`, `bounces=1..8` and `blur=0..1`, as the sliders.
 - `edges=0|1` and `ground=0|1`.
+- `size=16..256` and `fill=0|1`: the voxels of the longest side and if it's solid, for `scene=cow`.
 - `edit=1` to start with the tools open.
 - `yaw` and `pitch` in radians, and `zoom`, where 2 is twice as close.
 - `samples`: how many to take for each pixel before it stops. The default is 2,000.
@@ -58,4 +62,5 @@ The files in `docs/models/` and `docs/lights/` have their own terms:
 
 - `autumn.vox`, `graveyard.vox` and `shop.vox` are `scene_fall`, `scene_grave` and `scene_store2` from [Mini Mike's Metro Minis](https://github.com/mikelovesrobots/mmmm), by Mike Judge, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - `monument.vox` is `monu10` from [voxel-model](https://github.com/ephtracy/voxel-model), by ephtracy, under the [MIT license](docs/models/monument-LICENSE.txt).
+- `cow.obj` is [Spot](https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/), by Keenan Crane, in the public domain (CC0).
 - `quarry.hdr` is [Quarry 01](https://polyhaven.com/a/quarry_01), by Sergej Majboroda, in the public domain (CC0).

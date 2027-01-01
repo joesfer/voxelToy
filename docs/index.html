@@ -46,6 +46,12 @@
 		<label><input type="checkbox" id="allColours"> All the colours</label>
 	</form>
 
+	<form id="mesh" hidden>
+		<label>Voxels <input type="range" id="size" min="16" max="256" step="8" value="64"> <output id="sizeValue" for="size"></output></label>
+		<label><input type="checkbox" id="fill" checked> Solid</label>
+		<label><input type="checkbox" id="zUp"> Z axis up</label>
+	</form>
+
 	<form id="settings">
 		<div class="chosen">
 			<label>Scene
@@ -55,7 +61,8 @@
 					<option value="shop">Shop</option>
 					<option value="monument">Monument</option>
 					<option value="spheres">Spheres</option>
-					<option value="open">Open .vox file…</option>
+					<option value="cow">Cow, from a mesh</option>
+					<option value="open">Open .vox or .obj…</option>
 				</select>
 			</label>
 			<label>Light
