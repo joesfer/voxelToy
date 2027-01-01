@@ -1,6 +1,6 @@
 # VoxelToy
 
-A path tracer for voxels that runs in the browser, on WebGPU: [try it here](https://joesfer.github.io/VoxelToy/).
+A path tracer for voxels that runs in the browser, on WebGPU: [try it here](https://joesfer.github.io/voxelToy/).
 
 It opens the `.vox` files of [MagicaVoxel](https://ephtracy.github.io/), lights them with a sky or an `.hdr` picture, and simulates how the light bounces around. The image starts out noisy, and gets cleaner while you watch. How it works is explained in [VoxelToy](https://publish.obsidian.md/joesfer/voxeltoy).
 
@@ -30,7 +30,7 @@ The GPU and the page:
 ## Embedding it
 
 ```html
-<iframe src="https://joesfer.github.io/VoxelToy/?scene=graveyard" width="100%" height="780"
+<iframe src="https://joesfer.github.io/voxelToy/?scene=graveyard" width="100%" height="780"
 	sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"></iframe>
 ```
 
