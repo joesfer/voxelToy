@@ -1,24 +1,55 @@
-voxelToy
-========
+# VoxelToy
 
-VoxelToy is a simple Qt/OpenGL-based voxel renderer. The project is in early stages of development, and it currently implements:
+A path tracer for voxels that runs in the browser, on WebGPU: [try it here](https://joesfer.github.io/VoxelToy/).
 
-- Progressive global illumination renderer (path tracing).
-- Importance-sampled image based lighting.
-- Lambertian BRDF for matte materials, Torrance-Sparrow for metals.
-- Orbit and fly-through camera.
-- Camera depth of field.
-- Dense voxel representation in 3D texture, DDA traversal. 
-- Voxels can be seeded from input meshes. Voxelization carried out in GPU.
-- Basic voxel adding/removing tool.
-- Requires OpenGL 4.3.
-- The project is developed in Linux (Ubuntu) using Vim/QtCreator. A CMake-based script for cross-platform building is provided, but no other platform has been tested yet. 
+It opens the `.vox` files of [MagicaVoxel](https://ephtracy.github.io/), lights them with a sky or an `.hdr` picture, and simulates how the light bounces around. The image starts out noisy, and gets cleaner while you watch. How it works is explained in [VoxelToy](https://publish.obsidian.md/joesfer/voxeltoy).
 
-![alt tag](https://github.com/joesfer/voxelToy/blob/master/resources/screenshot08.png)
-GPU voxelization. Head model (c) I-R Entertainment. Downloaded from http://graphics.cs.williams.edu/data/meshes.xml
+- Drag to turn around the model, and pinch or use the wheel to get closer. Click the picture first to use the wheel.
+- Tap a voxel to focus on it. *Blur* opens the lens.
+- Two fingers, or the right button, move the camera sideways. Shift and drag looks around, and W, A, S and D walk.
 
-![alt tag](https://github.com/joesfer/voxelToy/blob/master/resources/screenshot14.png)
-Lambert, Metal, emission. Artwork by Mike Judge (@mikelovesrobots)
+## Running it
 
-![alt tag](https://github.com/joesfer/voxelToy/blob/master/resources/screenshot12.png)
-Image-based lighting. Biome model by MagicaVoxel (https://voxel.codeplex.com)
+`npm install`, `npm run build`, then `npm start` and open http://localhost:8000. It needs a browser with WebGPU.
+
+The voxels and the light, which don't depend on the browser:
+
+- `src/volume.ts`: the grid, one byte for each voxel, and a ray through it.
+- `src/vox.ts`: reads `.vox` files.
+- `src/environment.ts`: reads `.hdr` pictures, and builds the table to pick directions where the light is.
+- `src/camera.ts`, `src/spheres.ts`, `src/vector.ts`: the camera, the pile of spheres, and the vectors.
+
+The GPU and the page:
+
+- `src/shaders.ts`: the path tracer. Traversal, light, surfaces and paths, in that order.
+- `src/renderer.ts`: buffers, pipelines and passes.
+- `src/view.ts`, `src/app.ts`: the controls and the page.
+
+`npm test` checks the files, the tables and the camera. `node test/render.mjs` checks the shaders in headless Chrome: a white cube under a white sky has to disappear, three ways to sample the light have to agree, and the rays have to hit the same voxels as on the CPU.
+
+## Embedding it
+
+```html
+<iframe src="https://joesfer.github.io/VoxelToy/?scene=graveyard" width="100%" height="780"
+	sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"></iframe>
+```
+
+Parameters:
+
+- `scene=autumn|graveyard|shop|monument|spheres` and `light=quarry|sky`.
+- `surface=0` for matte, or the sharpness of the reflections of a metal, `20` or `1000`.
+- `sampling=both|light|surface`.
+- `rotation=0..1`, `exposure=-3..3`, `bounces=1..8` and `blur=0..1`, as the sliders.
+- `edges=0|1` and `ground=0|1`.
+- `yaw` and `pitch` in radians, and `zoom`, where 2 is twice as close.
+- `samples`: how many to take for each pixel before it stops. The default is 2,000.
+
+## License
+
+[MIT](LICENSE.txt). Copyright (c) 2015, Jose Esteve.
+
+The files in `docs/models/` and `docs/lights/` have their own terms:
+
+- `autumn.vox`, `graveyard.vox` and `shop.vox` are `scene_fall`, `scene_grave` and `scene_store2` from [Mini Mike's Metro Minis](https://github.com/mikelovesrobots/mmmm), by Mike Judge, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- `monument.vox` is `monu10` from [voxel-model](https://github.com/ephtracy/voxel-model), by ephtracy, under the [MIT license](docs/models/monument-LICENSE.txt).
+- `quarry.hdr` is [Quarry 01](https://polyhaven.com/a/quarry_01), by Sergej Majboroda, in the public domain (CC0).

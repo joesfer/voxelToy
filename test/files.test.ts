@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { buildLightTable, gradientSky, parseHdr } from "../src/environment.ts";
+import { spheres } from "../src/spheres.ts";
+import { defaultPalette, parseVox } from "../src/vox.ts";
+import { Camera } from "../src/camera.ts";
+
+const read = (path: string): ArrayBuffer => new Uint8Array(readFileSync(new URL(`../docs/${path}`, import.meta.url))).buffer;
+
+test("reads a .vox file", () => {
+	const volume = parseVox(read("models/autumn.vox"));
+	assert.deepEqual(volume.size, [126, 20, 126]);
+	assert.equal(volume.voxels.filter(v => v !== 0).length, 29197);
+});
+
+test("rejects files that aren't .vox", () => {
+	assert.throws(() => parseVox(new ArrayBuffer(10)), /isn't a .vox/);
+	assert.throws(() => parseVox(read("models/autumn.vox").slice(0, 5000)), /damaged/);
+});
+
+test("the default palette is the one in the description of the format", () => {
+	const palette = defaultPalette();
+	const colour = (i: number) => [...palette.subarray(4 * i, 4 * i + 3)];
+	assert.deepEqual(colour(1), [255, 255, 255]);
+	assert.deepEqual(colour(2), [255, 255, 0xcc]);
+	assert.deepEqual(colour(215), [0, 0, 0x33]);
+	assert.deepEqual(colour(216), [0xee, 0, 0]);
+	assert.deepEqual(colour(255), [0x11, 0x11, 0x11]);
+});
+
+test("keeps count of the voxels in each block", () => {
+	const volume = spheres(40, 20);
+	const sum = () => volume.blocks.reduce((a, b) => a + b);
+	const filled = volume.voxels.filter(v => v !== 0).length;
+	assert.equal(sum(), filled);
+	const index = volume.voxels.findIndex(v => v !== 0);
+	const place = [index % 40, Math.floor(index / 40) % 40, Math.floor(index / 1600)] as const;
+	volume.set(...place, 3);
+	assert.equal(sum(), filled);
+	volume.set(...place, 0);
+	assert.equal(sum(), filled - 1);
+});
+
+test("reads an .hdr picture", () => {
+	const { width, height, pixels } = parseHdr(read("lights/quarry.hdr"));
+	assert.deepEqual([width, height], [1024, 512]);
+	assert.ok(pixels.every(value => Number.isFinite(value) && value >= 0));
+	assert.ok(pixels.reduce((a, b) => Math.max(a, b)) > 50_000, "the sun is there");
+});
+
+test("the light table picks directions in proportion to their light", () => {
+	const even = buildLightTable(gradientSky([1, 1, 1], [1, 1, 1]));
+	const { width, height, values } = even;
+	// With the same light everywhere, the rows are chosen by the area of the sphere that they cover.
+	for (const y of [0, 64, 128, 256]) assert.ok(Math.abs(values[y] - (1 - Math.cos(Math.PI * y / height)) / 2) < 1e-4);
+	assert.ok(Math.abs(values[height + 1 + width / 2] - 0.5) < 1e-6);
+
+	const sun = gradientSky([0, 0, 0], [0, 0, 0]);
+	sun.pixels.fill(1, 4 * (10 + 64 * 30), 4 * (11 + 64 * 30));
+	const only = buildLightTable(sun).values;
+	assert.deepEqual([only[30], only[31]], [0, 1]);
+	assert.deepEqual([only[257 + 30 * 65 + 10], only[257 + 30 * 65 + 11]], [0, 1]);
+});
+
+test("the camera sees the whole box", () => {
+	for (const aspect of [0.6, 1, 1.8]) {
+		const camera = new Camera();
+		const size = [126, 20, 126] as const;
+		camera.frame(size, aspect);
+		const { eye, right, up, forward } = camera.view(aspect);
+		const along = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+		let widest = 0;
+		for (let corner = 0; corner < 8; corner++) {
+			const p = size.map((side, axis) => (corner >> axis & 1) * side - eye[axis]);
+			const depth = along(p, forward);
+			widest = Math.max(widest, Math.abs(along(p, right)) / along(right, right) / depth, Math.abs(along(p, up)) / along(up, up) / depth);
+		}
+		assert.ok(widest < 1 && widest > 0.75, `${widest}`);
+	}
+});

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>VoxelToy</title>
+	<link rel="icon" href="data:,">
+	<link rel="stylesheet" href="style.css">
+	<script type="module" src="js/app.js"></script>
+</head>
+<body>
+	<canvas id="view" tabindex="0" aria-label="The voxels in 3D. The arrow keys rotate the view, and W, A, S and D move it."></canvas>
+	<p id="status" role="status">Loading…</p>
+
+	<form id="settings">
+		<div class="chosen">
+			<label>Scene
+				<select id="scene">
+					<option value="autumn">Autumn</option>
+					<option value="graveyard">Graveyard</option>
+					<option value="shop">Shop</option>
+					<option value="monument">Monument</option>
+					<option value="spheres">Spheres</option>
+					<option value="open">Open .vox file…</option>
+				</select>
+			</label>
+			<label>Light
+				<select id="light">
+					<option value="quarry">Low sun</option>
+					<option value="sky">Clear sky</option>
+					<option value="open">Open .hdr picture…</option>
+				</select>
+			</label>
+			<label>Surface
+				<select id="surface">
+					<option value="0">Matte</option>
+					<option value="20">Rough metal</option>
+					<option value="1000">Polished metal</option>
+				</select>
+			</label>
+			<label>Sampling
+				<select id="sampling">
+					<option value="both">Light and surface</option>
+					<option value="light">Only light</option>
+					<option value="surface">Only surface</option>
+				</select>
+			</label>
+		</div>
+		<div class="sliders">
+			<label>Turn the light <input type="range" id="rotation" min="0" max="1" step="any" value="0"></label>
+			<label>Brightness <input type="range" id="exposure" min="-3" max="3" step="any" value="0"></label>
+			<label>Bounces <input type="range" id="bounces" min="1" max="8" step="1" value="4"></label>
+			<label>Blur <input type="range" id="blur" min="0" max="1" step="any" value="0"></label>
+		</div>
+		<div class="menus">
+			<label><input type="checkbox" id="edges"> Voxel edges</label>
+			<label><input type="checkbox" id="ground" checked> Ground</label>
+			<button type="button" id="save">Save image</button>
+		</div>
+	</form>
+	<input type="file" id="file" hidden>
+</body>
+</html>
