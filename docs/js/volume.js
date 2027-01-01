@@ -8,6 +8,8 @@ export class Volume {
     voxels;
     /** 256 colours: red, green, blue and alpha, as stored in an image file (sRGB). */
     palette;
+    /** How many times brighter than its own colour each colour of the palette glows. 0 for the ones that don't. */
+    glow = new Float32Array(256);
     /** How many voxels are filled in each block of 8 x 8 x 8. Rays skip the empty blocks. */
     blocks;
     blockCounts;

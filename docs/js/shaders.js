@@ -20,6 +20,8 @@ struct Settings {
   strategy: u32,      // 0: sample the light and the surface, 1: only the light, 2: only the surface
   ground: u32,
   exposure: f32,
+  faceCount: i32,     // how many faces glow
+  candidates: i32,
 }
 @group(0) @binding(0) var<uniform> settings: Settings;
 `;
@@ -233,6 +235,43 @@ fn aroundNormal(normal: vec3f, cosine: f32, around: f32) -> vec3f {
   return cosine * normal + sine * (cos(around) * tangent + sin(around) * cross(normal, tangent));
 }
 `;
+const glowShader = /* wgsl */ `
+@group(0) @binding(7) var<uniform> glows: array<vec4f, 256>; // light, and the chance of picking one of its faces
+@group(0) @binding(8) var<storage, read> faces: array<u32>; // see glow.ts
+@group(0) @binding(9) var<storage, read> faceSums: array<f32>;
+
+struct FaceSample {
+  position: vec3f,
+  normal: vec3f,
+  material: u32,
+}
+
+/** Picks a point on a glowing face, more often on the brighter ones. */
+fn sampleFace(random: vec3f) -> FaceSample {
+  var low = 0;
+  var high = settings.faceCount;
+  while (high - low > 1) {
+    let middle = (low + high) / 2;
+    if (faceSums[middle] <= random.z) { low = middle; } else { high = middle; }
+  }
+  let face = faces[low];
+  let index = i32(face >> 3);
+  let voxel = vec3i(index, index / settings.gridSize.x, index / (settings.gridSize.x * settings.gridSize.y)) % settings.gridSize;
+  let axis = (face >> 1) & 3;
+  let side = f32(face & 1);
+  var offset = vec3f(side);
+  offset[(axis + 1) % 3] = random.x;
+  offset[(axis + 2) % 3] = random.y;
+  var normal = vec3f(0);
+  normal[axis] = 2 * side - 1;
+  return FaceSample(vec3f(voxel) + offset, normal, voxelAt(voxel));
+}
+
+/** The density of picking a point on a glowing face, per unit of solid angle as seen from a distance. A face has an area of 1. */
+fn facePdf(material: u32, distance: f32, cosine: f32) -> f32 {
+  return glows[material].w * distance * distance / max(cosine, 1e-6);
+}
+`;
 /** Adds one sample to every pixel. */
 export const pathTracerShader = /* wgsl */ `
 const pi = 3.14159265;
@@ -240,6 +279,7 @@ ${settingsShader}
 ${traversalShader}
 ${environmentShader}
 ${surfaceShader}
+${glowShader}
 
 @group(0) @binding(6) var<storage, read_write> sums: array<vec4f>;
 
@@ -284,14 +324,27 @@ fn radianceAlong(firstOrigin: vec3f, firstDirection: vec3f) -> vec3f {
       if (settings.strategy == 1) { weight = 0; }
       return radiance + weight * throughput * environmentRadiance(direction);
     }
-    if (bounce == settings.bounces) { return radiance; }
-
     let position = origin + hit.distance * direction;
     let surface = surfaceAt(hit, position);
     let toEye = -direction;
+
+    // The voxel may glow. Directly after a bounce, glowingLight could have found it too.
+    let glow = glows[hit.material];
+    if (glow.w > 0) {
+      var weight = 1f;
+      if (bounce > 0 && settings.strategy == 0) {
+        weight = powerHeuristic(surfacePdf, f32(settings.candidates) * facePdf(hit.material, hit.distance, dot(toEye, hit.normal)));
+      }
+      if (bounce > 0 && settings.strategy == 1) { weight = 0; }
+      radiance += weight * throughput * glow.rgb;
+    }
+    if (bounce == settings.bounces) { return radiance; }
     origin = position + 1e-3 * hit.normal; // so that the next ray doesn't hit the same voxel
 
-    if (settings.strategy != 2) { radiance += throughput * directLight(surface, origin, toEye); }
+    if (settings.strategy != 2) {
+      radiance += throughput * directLight(surface, origin, toEye);
+      if (settings.faceCount > 0) { radiance += throughput * glowingLight(surface, origin, toEye); }
+    }
 
     direction = sampleSurface(surface, toEye, random2());
     let reflection = reflected(surface, toEye, direction);
@@ -308,6 +361,43 @@ fn directLight(surface: Surface, position: vec3f, toEye: vec3f) -> vec3f {
   if (reflection.pdf <= 0 || light.pdf <= 0 || trace(position, light.direction).distance >= 0) { return vec3f(0); }
   let weight = select(1, powerHeuristic(light.pdf, reflection.pdf), settings.strategy == 0);
   return weight * reflection.colour * light.radiance / light.pdf;
+}
+
+/**
+ * The light that gets to a point straight from the glowing voxels. It compares several faces without looking for
+ * obstacles, picks one in proportion to what it would add, and sends a ray only to that one.
+ */
+fn glowingLight(surface: Surface, position: vec3f, toEye: vec3f) -> vec3f {
+  var total = 0f;
+  var chosen = vec3f(0);
+  var chosenValue = 0f;
+  var chosenDirection = vec3f(0);
+  var chosenDistance = 0f;
+  for (var i = 0; i < settings.candidates; i++) {
+    let face = sampleFace(vec3f(random2(), random()));
+    let toFace = face.position - position;
+    let distance = length(toFace);
+    let direction = toFace / distance;
+    let cosine = -dot(direction, face.normal);
+    if (cosine <= 0) { continue; }
+    let reflection = reflected(surface, toEye, direction);
+    if (reflection.pdf <= 0) { continue; }
+    let pdf = facePdf(face.material, distance, cosine);
+    let weight = select(1, powerHeuristic(f32(settings.candidates) * pdf, reflection.pdf), settings.strategy == 0);
+    let light = weight * reflection.colour * glows[face.material].rgb / pdf;
+    let value = light.x + light.y + light.z;
+    total += value;
+    if (random() * total < value) {
+      chosen = light;
+      chosenValue = value;
+      chosenDirection = direction;
+      chosenDistance = distance;
+    }
+  }
+  if (chosenValue <= 0) { return vec3f(0); }
+  let hit = trace(position, chosenDirection);
+  if (hit.distance >= 0 && hit.distance < chosenDistance - 1e-2) { return vec3f(0); }
+  return chosen / chosenValue * total / f32(settings.candidates);
 }
 
 @compute @workgroup_size(8, 8)

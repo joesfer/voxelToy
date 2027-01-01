@@ -1,6 +1,8 @@
 import { buildLightTable } from "./environment.js";
+import { findGlowingFaces, glowOf } from "./glow.js";
 import { displayShader, pathTracerShader } from "./shaders.js";
-const settingsSize = 128;
+import { toLinear } from "./vector.js";
+const settingsSize = 144;
 const groundColour = 0.4;
 /** Traces paths on the GPU, and adds up the samples of each pixel. */
 export class Renderer {
@@ -12,6 +14,10 @@ export class Renderer {
     tracer;
     presenter;
     colours;
+    glows;
+    faces;
+    faceSums;
+    faceCount = 0;
     displayScale;
     settings = [];
     voxels;
@@ -32,6 +38,7 @@ export class Renderer {
             fragment: { module: display, targets: [{ format }] },
         });
         this.colours = device.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        this.glows = device.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         this.displayScale = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     }
     setVolume(volume) {
@@ -47,6 +54,16 @@ export class Renderer {
         for (let i = 4; i < colours.length; i++)
             colours[i] = toLinear(volume.palette[i] / 255);
         this.device.queue.writeBuffer(this.colours, 0, colours);
+        const glowing = findGlowingFaces(volume);
+        const glows = new Float32Array(4 * 256);
+        for (let i = 1; i < 256; i++)
+            glows.set([...glowOf(volume, i), glowing.chances[i]], 4 * i);
+        this.device.queue.writeBuffer(this.glows, 0, glows);
+        this.faces?.destroy();
+        this.faceSums?.destroy();
+        this.faces = this.upload(glowing.count > 0 ? glowing.faces : new Uint32Array(1), GPUBufferUsage.STORAGE);
+        this.faceSums = this.upload(glowing.sums, GPUBufferUsage.STORAGE);
+        this.faceCount = glowing.count;
         this.restart();
     }
     setEnvironment(environment) {
@@ -91,6 +108,9 @@ export class Renderer {
                     { binding: 4, resource: { buffer: table } },
                     { binding: 5, resource: { buffer: this.colours } },
                     { binding: 6, resource: { buffer: this.sums } },
+                    { binding: 7, resource: { buffer: this.glows } },
+                    { binding: 8, resource: { buffer: this.faces } },
+                    { binding: 9, resource: { buffer: this.faceSums } },
                 ],
             }));
             pass.dispatchWorkgroups(Math.ceil(width / 8), Math.ceil(height / 8));
@@ -148,6 +168,8 @@ export class Renderer {
         integers[29] = { both: 0, light: 1, surface: 2 }[render.strategy];
         integers[30] = Number(render.ground);
         floats[31] = render.exposure;
+        integers[32] = this.faceCount;
+        integers[33] = render.candidates;
         this.settings[slot] ??= this.device.createBuffer({ size: settingsSize, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         this.device.queue.writeBuffer(this.settings[slot], 0, data);
     }
@@ -156,8 +178,4 @@ export class Renderer {
         this.device.queue.writeBuffer(buffer, 0, data);
         return buffer;
     }
-}
-/** Undoes the sRGB curve. */
-export function toLinear(value) {
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }

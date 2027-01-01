@@ -29,9 +29,17 @@ async function load(path) {
     return response.arrayBuffer();
 }
 async function loadScene(name) {
-    return name === "spheres" ? spheres(128, 90) : parseVox(await load(`models/${name}.vox`));
+    if (name === "spheres")
+        return spheres(128, 90);
+    const volume = parseVox(await load(`models/${name}.vox`));
+    if (name === "shop")
+        for (const [colour, glow] of [[45, 60], [37, 2], [151, 6], [67, 6], [158, 1.5]])
+            volume.glow[colour] = glow;
+    return volume;
 }
 async function loadLight(name) {
+    if (name === "night")
+        return gradientSky([0.01, 0.015, 0.03], [0.004, 0.005, 0.008]);
     return name === "sky" ? gradientSky([1.2, 1.47, 1.58], [0.3, 0.25, 0.2]) : parseHdr(await load(`lights/${name}.hdr`));
 }
 /** A menu whose last option opens a file. */
@@ -115,6 +123,7 @@ async function start() {
             strategy: menu("sampling").value,
             ground: input("ground").checked,
             exposure: 2 ** Number(input("exposure").value),
+            candidates: Number(parameters.get("candidates") ?? 8),
         };
         // In voxels, relative to the size of the picture so that it looks the same up close.
         camera.lensRadius = 0.03 * Number(input("blur").value) ** 2 * camera.distance;
