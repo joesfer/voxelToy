@@ -6,6 +6,7 @@ It opens the `.vox` files of [MagicaVoxel](https://ephtracy.github.io/), lights 
 
 - Drag to turn around the model, and pinch or use the wheel to get closer. Click the picture first to use the wheel.
 - The pencil opens the tools to add, remove and paint. One finger, or the left button, uses the tool, and two fingers turn the camera. Ctrl+Z (or Cmd+Z) undoes, and with Shift it redoes.
+- The camera saves the picture, and the arrow saves the model as `.vox`.
 - Tap a voxel to focus on it. *Blur* opens the lens.
 - Two fingers, or the right button, move the camera sideways. Shift and drag looks around, and W, A, S and D walk.
 
@@ -16,7 +17,7 @@ It opens the `.vox` files of [MagicaVoxel](https://ephtracy.github.io/), lights 
 The voxels and the light, which don't depend on the browser:
 
 - `src/volume.ts`: the grid, one byte for each voxel, and a ray through it.
-- `src/vox.ts`: reads `.vox` files.
+- `src/vox.ts`: reads and writes `.vox` files.
 - `src/environment.ts`: reads `.hdr` pictures, and builds the table to pick directions where the light is.
 - `src/glow.ts`: lists the faces of the voxels that glow.
 - `src/editor.ts`: the tools, and the strokes to undo.

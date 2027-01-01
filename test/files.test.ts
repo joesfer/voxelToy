@@ -5,7 +5,7 @@ import { buildLightTable, gradientSky, parseHdr } from "../src/environment.ts";
 import { findGlowingFaces } from "../src/glow.ts";
 import { Volume } from "../src/volume.ts";
 import { spheres } from "../src/spheres.ts";
-import { defaultPalette, parseVox } from "../src/vox.ts";
+import { defaultPalette, parseVox, writeVox } from "../src/vox.ts";
 import { Camera } from "../src/camera.ts";
 
 const read = (path: string): ArrayBuffer => new Uint8Array(readFileSync(new URL(`../docs/${path}`, import.meta.url))).buffer;
@@ -124,4 +124,19 @@ test("lists the uncovered faces of the voxels that glow", () => {
 	assert.ok(Math.abs(sums[10] - 1) < 1e-6);
 	assert.ok(Math.abs(5 * chances[1] + 5 * chances[2] - 1) < 1e-6);
 	assert.equal(chances[9], 0);
+});
+
+test("saves a model and reads it back", () => {
+	const volume = parseVox(read("models/shop.vox"));
+	volume.glow[45] = 60;
+	volume.glow[37] = 0.5;
+	const [width, height, depth] = volume.size;
+	const roomy = volume.resized([width + 32, height + 16, depth + 32], [16, 0, 16]); // as the editor does
+	const again = parseVox(writeVox(roomy).buffer);
+	const box = volume.filledBox()!;
+	assert.deepEqual(again.size, [box.high[0] - box.low[0] + 1, box.high[1] + 1, box.high[2] - box.low[2] + 1]);
+	assert.deepEqual(again.voxels, volume.resized(again.size, [-box.low[0], 0, -box.low[2]]).voxels);
+	assert.deepEqual(again.palette.subarray(4), volume.palette.subarray(4));
+	assert.ok(Math.abs(again.glow[45] - 60) < 1e-4 && Math.abs(again.glow[37] - 0.5) < 1e-6);
+	assert.throws(() => writeVox(new Volume([4, 4, 4], defaultPalette())), /nothing to save/);
 });

@@ -1,6 +1,6 @@
 import { Volume } from "./volume.ts";
 
-// Reads the .vox files of MagicaVoxel. The format is described in
+// Reads and writes the .vox files of MagicaVoxel. The format is described in
 // https://github.com/ephtracy/voxel-model/blob/master/MagicaVoxel-file-format-vox.txt
 
 /** Loads the first model in the file. */
@@ -79,6 +79,59 @@ function readGlow(material: Map<string, string>): number {
 	if (material.get("_type") !== "_emit") return 0;
 	const glow = Number(material.get("_emit") ?? material.get("_weight") ?? 1) * 10 ** Number(material.get("_flux") ?? 0);
 	return Number.isFinite(glow) ? Math.max(0, glow) : 0;
+}
+
+/** The opposite of parseVox. The free space around the model stays out, except for the space below it. */
+export function writeVox(volume: Volume): Uint8Array<ArrayBuffer> {
+	const box = volume.filledBox();
+	if (!box) throw new Error("There is nothing to save.");
+	const { low, high } = box;
+	const [width, height, depth] = [high[0] - low[0] + 1, high[1] + 1, high[2] - low[2] + 1];
+
+	const voxels: number[] = [];
+	for (let z = 0; z < depth; z++) {
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				const colour = volume.get(x + low[0], y, z + low[2]);
+				if (colour !== 0) voxels.push(x, depth - 1 - z, y, colour);
+			}
+		}
+	}
+	const palette = new Uint8Array(4 * 256);
+	palette.set(volume.palette.subarray(4));
+	const materials = [...volume.glow.entries()].filter(([, glow]) => glow > 0).map(([colour, glow]) => {
+		// The opposite of readGlow. The strength has to be between 0 and 1, so the flux does the rest.
+		const flux = Math.max(0, Math.min(4, Math.ceil(Math.log10(glow))));
+		return chunk("MATL", join([integers(colour), dictionary({ _type: "_emit", _emit: String(glow / 10 ** flux), _flux: String(flux) })]));
+	});
+	const children = join([
+		chunk("SIZE", integers(width, depth, height)),
+		chunk("XYZI", join([integers(voxels.length / 4), Uint8Array.from(voxels)])),
+		chunk("RGBA", palette),
+		...materials,
+	]);
+	return join([text("VOX "), integers(150), text("MAIN"), integers(0, children.length), children]);
+}
+
+const text = (value: string) => new TextEncoder().encode(value);
+const integers = (...values: number[]) => {
+	const data = new DataView(new ArrayBuffer(4 * values.length));
+	values.forEach((value, i) => data.setInt32(4 * i, value, true));
+	return new Uint8Array(data.buffer);
+};
+const chunk = (name: string, content: Uint8Array) => join([text(name), integers(content.length, 0), content]);
+const dictionary = (pairs: Record<string, string>) => join([
+	integers(Object.keys(pairs).length),
+	...Object.entries(pairs).flat().flatMap(value => [integers(text(value).length), text(value)]),
+]);
+function join(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+	const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+	let offset = 0;
+	for (const part of parts) {
+		result.set(part, offset);
+		offset += part.length;
+	}
+	return result;
 }
 
 /** The colours of the files that don't bring their own: a cube of 6 x 6 x 6 colours, and then ramps of red, green, blue and grey. */

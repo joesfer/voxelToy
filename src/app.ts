@@ -4,7 +4,7 @@ import { gradientSky, parseHdr, type Environment } from "./environment.ts";
 import { Renderer, type RenderSettings, type Strategy } from "./renderer.ts";
 import { spheres } from "./spheres.ts";
 import { controlCamera } from "./view.ts";
-import { parseVox } from "./vox.ts";
+import { parseVox, writeVox } from "./vox.ts";
 import { add, type Vector } from "./vector.ts";
 import type { Volume } from "./volume.ts";
 
@@ -92,6 +92,14 @@ function fileMenu<T>(id: string, extension: string, load: (name: string) => Prom
 		file.click();
 	});
 	return (name: string) => attempt(name, () => load(name));
+}
+
+function download(content: Blob, name: string): void {
+	const link = document.createElement("a");
+	link.href = URL.createObjectURL(content);
+	link.download = name;
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 
 /** The four corners of a face of a voxel. */
@@ -319,6 +327,16 @@ async function start(): Promise<void> {
 		hover(position) { outline(position && this.active ? aim(...position) : undefined); },
 	});
 
+	element("saveModel").addEventListener("click", () => {
+		if (!editor) return;
+		try {
+			const name = menu("scene").selectedOptions[0].text.trim().replace(/\.vox$/i, "").toLowerCase();
+			download(new Blob([writeVox(editor.volume)], { type: "application/octet-stream" }), `${name}.vox`);
+		} catch (error) {
+			showError(error as Error);
+		}
+	});
+
 	let saving = false;
 	element("save").addEventListener("click", () => { saving = true; });
 
@@ -374,12 +392,7 @@ async function start(): Promise<void> {
 		if (saving) {
 			saving = false;
 			canvas.toBlob(blob => {
-				if (!blob) return;
-				const link = document.createElement("a");
-				link.href = URL.createObjectURL(blob);
-				link.download = "voxeltoy.png";
-				link.click();
-				setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+				if (blob) download(blob, "voxeltoy.png");
 			});
 		}
 	};

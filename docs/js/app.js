@@ -4,7 +4,7 @@ import { gradientSky, parseHdr } from "./environment.js";
 import { Renderer } from "./renderer.js";
 import { spheres } from "./spheres.js";
 import { controlCamera } from "./view.js";
-import { parseVox } from "./vox.js";
+import { parseVox, writeVox } from "./vox.js";
 import { add } from "./vector.js";
 const maxSamples = 2000;
 const stillFrameTime = 14; // milliseconds of GPU work in each frame
@@ -90,6 +90,13 @@ function fileMenu(id, extension, load, parse, use) {
         file.click();
     });
     return (name) => attempt(name, () => load(name));
+}
+function download(content, name) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(content);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
 /** The four corners of a face of a voxel. */
 function faceCorners(voxel, normal) {
@@ -331,6 +338,17 @@ async function start() {
         },
         hover(position) { outline(position && this.active ? aim(...position) : undefined); },
     });
+    element("saveModel").addEventListener("click", () => {
+        if (!editor)
+            return;
+        try {
+            const name = menu("scene").selectedOptions[0].text.trim().replace(/\.vox$/i, "").toLowerCase();
+            download(new Blob([writeVox(editor.volume)], { type: "application/octet-stream" }), `${name}.vox`);
+        }
+        catch (error) {
+            showError(error);
+        }
+    });
     let saving = false;
     element("save").addEventListener("click", () => { saving = true; });
     let visible = true;
@@ -388,13 +406,8 @@ async function start() {
         if (saving) {
             saving = false;
             canvas.toBlob(blob => {
-                if (!blob)
-                    return;
-                const link = document.createElement("a");
-                link.href = URL.createObjectURL(blob);
-                link.download = "voxeltoy.png";
-                link.click();
-                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                if (blob)
+                    download(blob, "voxeltoy.png");
             });
         }
     };
