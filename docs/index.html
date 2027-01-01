@@ -13,22 +13,24 @@
 		<canvas id="view" tabindex="0" aria-label="The voxels in 3D. The arrow keys rotate the view, and W, A, S and D move it."></canvas>
 		<svg id="outline" aria-hidden="true"><polygon /></svg>
 	</div>
-	<p id="status" role="status">Loading…</p>
-
-	<button type="button" id="edit" aria-expanded="false" aria-controls="editor">Edit voxels</button>
+	<div id="bar">
+		<p id="status" role="status">Loading…</p>
+		<button type="button" id="save" title="Save image" aria-label="Save image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4 16v4h16v-4"/></svg></button>
+		<button type="button" id="edit" title="Edit voxels" aria-label="Edit voxels" aria-expanded="false" aria-controls="editor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-4L16 4l4 4L8 20zM13.500 6.500l4 4"/></svg></button>
+	</div>
 
 	<form id="editor" hidden>
 		<div class="tools">
 			<fieldset id="tools">
 				<legend>Tool</legend>
-				<label><input type="radio" name="tool" value="look"> Look</label>
-				<label><input type="radio" name="tool" value="add" checked> Add</label>
-				<label><input type="radio" name="tool" value="remove"> Remove</label>
-				<label><input type="radio" name="tool" value="paint"> Paint</label>
-				<label><input type="radio" name="tool" value="pick"> Pick colour</label>
+				<label title="Look around"><input type="radio" name="tool" value="look" aria-label="Look around"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12C4.500 8 8 5.800 12 5.800S19.500 8 21.500 12c-2 4-5.500 6.200-9.500 6.200S4.500 16 2.500 12z"/><circle cx="12" cy="12" r="3"/></svg></label>
+				<label title="Add voxels"><input type="radio" name="tool" value="add" checked aria-label="Add voxels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5 17 7v5M10 18l-7-3.5V7l7-3.5M3 7l7 3.5L17 7M10 10.5V18M18 15v6M15 18h6"/></svg></label>
+				<label title="Remove voxels"><input type="radio" name="tool" value="remove" aria-label="Remove voxels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3.5 17 7v7M10 18l-7-3.5V7l7-3.5M3 7l7 3.5L17 7M10 10.5V18M15 18h6"/></svg></label>
+				<label title="Paint voxels"><input type="radio" name="tool" value="paint" aria-label="Paint voxels"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5c-3.500.5-8.500 4.500-11 8l2.500 2.500c3.500-2.500 8-7 8.500-10.500zM9 12.500c-2.500 0-4 1.500-4 4 0 1.500-.8 2.500-2 3 1 .7 2.200 1 3.500 1 3 0 5-2 5-5z"/></svg></label>
+				<label title="Pick a colour from a voxel"><input type="radio" name="tool" value="pick" aria-label="Pick a colour from a voxel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 7 4 4M14.500 8.500 5 18v2h2l9.500-9.500M12 6l6 6M15 9l3-3a2.100 2.100 0 0 0-3-3l-3 3M18 12"/></svg></label>
 			</fieldset>
-			<button type="button" id="undo" disabled>Undo</button>
-			<button type="button" id="redo" disabled>Redo</button>
+			<button type="button" id="undo" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9"/></svg></button>
+			<button type="button" id="redo" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.500 5.500 0 0 0 0 11h5"/></svg></button>
 		</div>
 		<div id="colours" class="colours" role="radiogroup" aria-label="Colour"></div>
 		<label><input type="checkbox" id="allColours"> All the colours</label>
@@ -78,7 +80,6 @@
 		<div class="menus">
 			<label><input type="checkbox" id="edges"> Voxel edges</label>
 			<label><input type="checkbox" id="ground" checked> Ground</label>
-			<button type="button" id="save">Save image</button>
 		</div>
 	</form>
 	<input type="file" id="file" hidden>

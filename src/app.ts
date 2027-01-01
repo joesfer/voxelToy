@@ -247,7 +247,6 @@ async function start(): Promise<void> {
 		editing = on;
 		element("editor").hidden = !on;
 		element("edit").setAttribute("aria-expanded", String(on));
-		element("edit").textContent = on ? "Stop editing" : "Edit voxels";
 		if (on) startEditing();
 		else {
 			editor.tool = "look";
@@ -371,7 +370,7 @@ async function start(): Promise<void> {
 		}
 		renderer.show(context.getCurrentTexture(), camera, settings);
 		changed = false;
-		if (performance.now() > keepStatusUntil) status.textContent = `${number(renderer.samples)} of ${number(limit)} samples per pixel, ${sampleTime.toFixed(1)} ms each`;
+		if (performance.now() > keepStatusUntil) status.textContent = `${number(renderer.samples)} of ${number(limit)} samples, ${sampleTime.toFixed(1)} ms each`;
 		if (saving) {
 			saving = false;
 			canvas.toBlob(blob => {

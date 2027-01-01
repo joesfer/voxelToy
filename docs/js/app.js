@@ -254,7 +254,6 @@ async function start() {
         editing = on;
         element("editor").hidden = !on;
         element("edit").setAttribute("aria-expanded", String(on));
-        element("edit").textContent = on ? "Stop editing" : "Edit voxels";
         if (on)
             startEditing();
         else {
@@ -385,7 +384,7 @@ async function start() {
         renderer.show(context.getCurrentTexture(), camera, settings);
         changed = false;
         if (performance.now() > keepStatusUntil)
-            status.textContent = `${number(renderer.samples)} of ${number(limit)} samples per pixel, ${sampleTime.toFixed(1)} ms each`;
+            status.textContent = `${number(renderer.samples)} of ${number(limit)} samples, ${sampleTime.toFixed(1)} ms each`;
         if (saving) {
             saving = false;
             canvas.toBlob(blob => {

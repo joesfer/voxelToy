@@ -5,7 +5,7 @@ A path tracer for voxels that runs in the browser, on WebGPU: [try it here](http
 It opens the `.vox` files of [MagicaVoxel](https://ephtracy.github.io/), lights them with a sky or an `.hdr` picture, and simulates how the light bounces around. The image starts out noisy, and gets cleaner while you watch. How it works is explained in [VoxelToy](https://publish.obsidian.md/joesfer/voxeltoy).
 
 - Drag to turn around the model, and pinch or use the wheel to get closer. Click the picture first to use the wheel.
-- *Edit voxels* opens the tools to add, remove and paint. One finger, or the left button, uses the tool, and two fingers turn the camera. Ctrl+Z (or Cmd+Z) undoes, and with Shift it redoes.
+- The pencil opens the tools to add, remove and paint. One finger, or the left button, uses the tool, and two fingers turn the camera. Ctrl+Z (or Cmd+Z) undoes, and with Shift it redoes.
 - Tap a voxel to focus on it. *Blur* opens the lens.
 - Two fingers, or the right button, move the camera sideways. Shift and drag looks around, and W, A, S and D walk.
 
