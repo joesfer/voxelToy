@@ -15,7 +15,13 @@ const file = element("file");
 const input = (id) => element(id);
 const menu = (id) => element(id);
 const number = (value) => value.toLocaleString("en-GB");
-const showError = (error) => { status.textContent = error.message; };
+let keepStatusUntil = 0;
+/** Shows a message for some seconds, in place of the number of samples. */
+function showMessage(text, seconds) {
+    status.textContent = text;
+    keepStatusUntil = performance.now() + 1000 * seconds;
+}
+const showError = (error) => showMessage(error.message, 5);
 async function load(path) {
     const response = await fetch(path);
     if (!response.ok)
@@ -77,7 +83,7 @@ async function start() {
     if (!adapter)
         throw new Error("This demo needs WebGPU, and this browser doesn't offer it.");
     const device = await adapter.requestDevice();
-    device.lost.then(() => { status.textContent = "The browser stopped the GPU. Reload the page to start again."; });
+    device.lost.then(() => showMessage("The browser stopped the GPU. Reload the page to start again.", Infinity));
     const context = canvas.getContext("webgpu");
     const format = navigator.gpu.getPreferredCanvasFormat();
     context.configure({ device, format });
@@ -199,7 +205,8 @@ async function start() {
         }
         renderer.show(context.getCurrentTexture(), camera, settings);
         changed = false;
-        status.textContent = `${number(renderer.samples)} of ${number(limit)} samples per pixel, ${sampleTime.toFixed(1)} ms each`;
+        if (performance.now() > keepStatusUntil)
+            status.textContent = `${number(renderer.samples)} of ${number(limit)} samples per pixel, ${sampleTime.toFixed(1)} ms each`;
         if (saving) {
             saving = false;
             canvas.toBlob(blob => {
