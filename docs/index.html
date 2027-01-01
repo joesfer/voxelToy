@@ -17,7 +17,8 @@
 		<p id="status" role="status">Loading…</p>
 		<button type="button" id="save" title="Save image" aria-label="Save image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.500" r="3.700"/></svg></button>
 		<button type="button" id="saveModel" title="Save the model as .vox" aria-label="Save the model as .vox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M4 16v4h16v-4"/></svg></button>
-		<button type="button" id="edit" title="Edit voxels" aria-label="Edit voxels" aria-expanded="false" aria-controls="editor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-4L16 4l4 4L8 20zM13.500 6.500l4 4"/></svg></button>
+		<button type="button" id="editButton" title="Edit voxels" aria-label="Edit voxels" aria-expanded="false" aria-controls="editor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-4L16 4l4 4L8 20zM13.500 6.500l4 4"/></svg></button>
+		<button type="button" id="renderButton" title="Render settings" aria-label="Render settings" aria-expanded="false" aria-controls="render"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
 	</div>
 
 	<form id="editor" hidden>
@@ -33,17 +34,19 @@
 			<button type="button" id="undo" title="Undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9"/></svg></button>
 			<button type="button" id="redo" title="Redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.500 5.500 0 0 0 0 11h5"/></svg></button>
 		</div>
+		<div id="slots" role="radiogroup" aria-label="Materials"></div>
+		<p id="slotStatus"></p>
 		<fieldset id="materials">
-			<legend>Material</legend>
+			<legend>Material of this slot</legend>
 			<div class="kinds">
+				<input type="color" id="colour" title="Colour" aria-label="Colour">
 				<label><input type="radio" name="material" value="matte" checked> Matte</label>
 				<label><input type="radio" name="material" value="metal"> Metal</label>
 				<label><input type="radio" name="material" value="glow"> Glow</label>
+				<button type="button" id="removeMaterial" title="Empty this slot" aria-label="Empty this slot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>
 				<label id="strengthLabel" hidden><span id="strengthName">Polish</span> <input type="range" id="strength" min="0" max="1" step="0.1" value="0.5"></label>
 			</div>
 		</fieldset>
-		<div id="colours" class="colours" role="radiogroup" aria-label="Colour"></div>
-		<label><input type="checkbox" id="allColours"> All the colours</label>
 	</form>
 
 	<form id="mesh" hidden>
@@ -73,6 +76,14 @@
 					<option value="open">Open .hdr picture…</option>
 				</select>
 			</label>
+		</div>
+		<div class="sliders">
+			<label>Turn the light <input type="range" id="rotation" min="0" max="1" step="any" value="0"></label>
+			<label>Brightness <input type="range" id="exposure" min="-3" max="3" step="any" value="0"></label>
+		</div>
+	</form>
+	<form id="render" hidden>
+		<div class="chosen">
 			<label>Surface
 				<select id="surface">
 					<option value="-1">Each its own</option>
@@ -90,8 +101,6 @@
 			</label>
 		</div>
 		<div class="sliders">
-			<label>Turn the light <input type="range" id="rotation" min="0" max="1" step="any" value="0"></label>
-			<label>Brightness <input type="range" id="exposure" min="-3" max="3" step="any" value="0"></label>
 			<label>Bounces <input type="range" id="bounces" min="1" max="8" step="1" value="4"></label>
 			<label>Blur <input type="range" id="blur" min="0" max="1" step="any" value="0"></label>
 		</div>

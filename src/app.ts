@@ -1,8 +1,9 @@
 import { Camera } from "./camera.ts";
-import { Editor, type Target, type Tool } from "./editor.ts";
+import { Editor, type Material, type Target, type Tool } from "./editor.ts";
 import { gradientSky, parseHdr, type Environment } from "./environment.ts";
 import { parseMtl, parseObj, type Mesh } from "./mesh.ts";
 import { Renderer, type RenderSettings, type Strategy } from "./renderer.ts";
+import { arrange, kindOf, type Kind } from "./slots.ts";
 import { spheres } from "./spheres.ts";
 import { controlCamera } from "./view.ts";
 import { parseVox, writeVox } from "./vox.ts";
@@ -193,30 +194,41 @@ async function start(): Promise<void> {
 		renderer.restart();
 	};
 	readSettings();
-	element("settings").addEventListener("input", event => {
-		if ((event.target as HTMLElement).id === "exposure") readSettings(); // the samples are still good
-		else restart();
-	});
-	element("settings").addEventListener("submit", event => event.preventDefault());
+	for (const id of ["settings", "render"]) {
+		element(id).addEventListener("input", event => {
+			if ((event.target as HTMLElement).id === "exposure") readSettings(); // the samples are still good
+			else restart();
+		});
+	}
+	for (const form of document.forms) form.addEventListener("submit", event => event.preventDefault());
+
+	/** What the page shows below the picture. */
+	let mode: "view" | "edit" | "render" = "view";
+	const showPanels = () => {
+		element("settings").hidden = mode !== "view";
+		// Making the voxels again would lose the changes.
+		element("mesh").hidden = mode !== "view" || mesh === undefined || editor!.canUndo;
+		element("editor").hidden = mode !== "edit";
+		element("render").hidden = mode !== "render";
+		for (const id of ["edit", "render"] as const) element(`${id}Button`).setAttribute("aria-expanded", String(mode === id));
+	};
 
 	let mesh: Mesh | undefined;
 	const showScene = (scene: Scene) => {
 		mesh = scene.mesh;
 		const loaded = scene.volume;
 		editor = new Editor(loaded);
-		element("mesh").hidden = mesh === undefined;
-		allColours = Array.from({ length: 255 }, (_, i) => editor!.materialOf(i + 1).colour);
+		showPanels();
 		renderer.setVolume(loaded);
 		camera.frame(loaded.size, aspect());
 		restart();
-		if (editing) startEditing();
+		if (mode === "edit") startEditing();
 	};
 	// No extension, because phones may not let you choose the ones that they don't know.
 	const useScene = fileMenu("scene", "", loadScene, openScene, showScene);
 	const showSize = () => { element("sizeValue").textContent = input("size").value; };
 	showSize();
 	element("size").addEventListener("input", showSize);
-	element("mesh").addEventListener("submit", event => event.preventDefault());
 	element("mesh").addEventListener("change", () => {
 		if (!mesh) return;
 		try {
@@ -230,7 +242,6 @@ async function start(): Promise<void> {
 		changed = true;
 	});
 
-	let editing = false;
 	const polygon = document.querySelector("#outline polygon")!;
 	const aim = (x: number, y: number) => editor?.aim(camera.eye, camera.direction(x, y, aspect()));
 	/** Draws the face that the tool would act on. */
@@ -239,55 +250,101 @@ async function start(): Promise<void> {
 		const points = corners.every(corner => corner !== undefined) ? corners : [];
 		polygon.setAttribute("points", points.map(([x, y]) => `${(x + 1) / 2 * canvas.clientWidth},${(1 - y) / 2 * canvas.clientHeight}`).join(" "));
 	};
-	let allColours: Vector[] = []; // the palette as it was loaded, since new materials take entries from it
-	const showColours = () => {
-		const { volume, material } = editor!;
-		const counts = new Uint32Array(256);
-		for (const entry of volume.voxels) counts[entry]++;
-		const used = [...counts.keys()].filter(entry => entry > 0 && counts[entry] > 0).sort((a, b) => counts[b] - counts[a]).map(entry => editor!.materialOf(entry).colour);
-		const shown = new Map((input("allColours").checked ? [...allColours, ...used] : [material.colour, ...used]).map(colour => [colour.join(", "), colour]));
-		element("colours").replaceChildren(...[...shown].map(([name, colour]) => {
+	/** Draws a slot as its material looks. */
+	const drawSlot = (button: HTMLElement, material: Material) => {
+		button.className = kindOf(material);
+		button.style.setProperty("--colour", `rgb(${material.colour.join(" ")})`);
+	};
+	/** Shows all the entries of the palette: the ones with a material in order, and then the free ones. */
+	const showSlots = (scroll: boolean) => {
+		const current = editor!;
+		const grid = element("slots");
+		const filled = arrange(current.entries, entry => current.materialOf(entry)).map(entry => {
 			const button = document.createElement("button");
+			const material = current.materialOf(entry);
+			drawSlot(button, material);
 			button.type = "button";
-			button.style.background = `rgb(${name})`;
 			button.setAttribute("role", "radio");
-			button.setAttribute("aria-label", `Colour ${name}`);
-			button.dataset.colour = name;
+			button.setAttribute("aria-checked", String(entry === current.entry));
+			button.setAttribute("aria-label", `${kindOf(material)}, ${material.colour.join(" ")}`);
 			button.addEventListener("click", () => {
-				editor!.material = { ...editor!.material, colour };
-				if (editor!.tool !== "paint") chooseTool("add");
-				showMaterial();
+				current.endMaterial();
+				current.entry = entry;
+				if (current.tool !== "paint") chooseTool("add");
+				showSlots(false);
 			});
 			return button;
-		}));
+		});
+		const free = Array.from({ length: 255 - filled.length }, (_, i) => {
+			const button = document.createElement("button");
+			button.type = "button";
+			button.className = "free";
+			button.title = "Add a material";
+			if (i === 0) {
+				button.textContent = "+";
+				button.setAttribute("aria-label", "Add a material");
+			} else {
+				button.tabIndex = -1; // they all do the same
+				button.setAttribute("aria-hidden", "true");
+			}
+			button.addEventListener("click", () => {
+				current.addMaterial();
+				if (current.tool !== "paint") chooseTool("add");
+				refresh();
+				showSlots(true);
+			});
+			return button;
+		});
+		const place = grid.scrollTop;
+		grid.replaceChildren(...filled, ...free);
+		grid.scrollTop = place;
+		const chosen = grid.querySelector<HTMLElement>('[aria-checked="true"]');
+		if (scroll && chosen) {
+			const top = chosen.offsetTop - grid.offsetTop;
+			if (top < grid.scrollTop || top + chosen.offsetHeight > grid.scrollTop + grid.clientHeight) grid.scrollTop = top - (grid.clientHeight - chosen.offsetHeight) / 2;
+		}
+		let uses = 0;
+		for (const entry of current.volume.voxels) uses += Number(entry === current.entry);
+		const voxels = uses === 0 ? "No voxel uses" : uses === 1 ? "1 voxel uses" : `${number(uses)} voxels use`;
+		element("slotStatus").textContent = `${filled.length} of 255 slots filled. ${voxels} this one.`;
+		element<HTMLButtonElement>("removeMaterial").disabled = uses > 0 || filled.length < 2;
 		showMaterial();
 	};
 	/** Makes the controls match the current material. */
 	const showMaterial = () => {
-		const { colour, metal, glow } = editor!.material;
-		for (const button of element("colours").children) button.setAttribute("aria-checked", String((button as HTMLElement).dataset.colour === colour.join(", ")));
-		const kind = glow > 0 ? "glow" : metal > 0 ? "metal" : "matte";
+		const material = editor!.materialOf(editor!.entry);
+		const { colour, metal, glow } = material;
+		const kind = kindOf(material);
+		const chosen = document.querySelector<HTMLElement>('#slots [aria-checked="true"]');
+		if (chosen) drawSlot(chosen, material);
+		input("colour").value = `#${colour.map(value => value.toString(16).padStart(2, "0")).join("")}`;
 		document.querySelector<HTMLInputElement>(`#materials [value="${kind}"]`)!.checked = true;
 		element("strengthLabel").hidden = kind === "matte";
 		element("strengthName").textContent = kind === "glow" ? "Strength" : "Polish";
 		if (kind !== "matte") input("strength").value = String(kind === "glow" ? Math.log10(glow) / 2 : (Math.log10(metal) - 0.7) / 3);
 	};
-	/** Reads the material from the controls. */
-	const readMaterial = () => {
-		const kind = document.querySelector<HTMLInputElement>("#materials :checked")!.value;
+	/** Changes the current material as the controls say. */
+	const readMaterial = (event: Event) => {
+		const current = editor!;
+		const material = current.materialOf(current.entry);
+		const kind = document.querySelector<HTMLInputElement>("#materials :checked")!.value as Kind;
+		const changed = (event.target as HTMLElement).id;
 		const strength = Number(input("strength").value);
-		editor!.material = {
-			colour: editor!.material.colour,
+		current.changeMaterial(changed === "colour" ? {
+			...material,
+			colour: [1, 3, 5].map(i => parseInt(input("colour").value.slice(i, i + 2), 16)) as unknown as Vector,
+		} : {
+			colour: material.colour,
 			metal: kind === "metal" ? 10 ** (0.7 + 3 * strength) : 0, // from 5 to 5,000
 			glow: kind === "glow" ? 10 ** (2 * strength) : 0, // from 1 to 100
-		};
-		if (editor!.tool !== "paint") chooseTool("add");
+		});
+		refresh();
 		showMaterial();
 	};
 	const chooseTool = (tool: Tool) => {
 		document.querySelector<HTMLInputElement>(`#tools [value="${tool}"]`)!.checked = true;
 		editor!.tool = tool;
-		document.body.classList.toggle("editing", editing && tool !== "look");
+		document.body.classList.toggle("editing", mode === "edit" && tool !== "look");
 		outline(undefined);
 	};
 	/** Sends the changes to the GPU, and starts the picture again. */
@@ -298,8 +355,6 @@ async function start(): Promise<void> {
 			renderer.updateVoxels(changes.map(change => change.voxel));
 			changed = true;
 		}
-		// Making the voxels again would lose the strokes.
-		element("mesh").hidden = mesh === undefined || editor!.canUndo;
 		element<HTMLButtonElement>("undo").disabled = !editor!.canUndo;
 		element<HTMLButtonElement>("redo").disabled = !editor!.canRedo;
 	};
@@ -313,37 +368,45 @@ async function start(): Promise<void> {
 	const startEditing = () => {
 		makeRoom();
 		chooseTool(document.querySelector<HTMLInputElement>("#tools :checked")!.value as Tool);
-		showColours();
+		showSlots(true);
 		refresh();
 	};
-	const setEditing = (on: boolean) => {
+	const setMode = (next: typeof mode) => {
 		if (!editor) return;
-		editing = on;
-		element("editor").hidden = !on;
-		element("edit").setAttribute("aria-expanded", String(on));
-		if (on) startEditing();
+		if (mode === "edit") editor.endMaterial();
+		mode = next;
+		showPanels();
+		if (mode === "edit") startEditing();
 		else {
 			editor.tool = "look";
 			document.body.classList.remove("editing");
 			outline(undefined);
 		}
 	};
-	element("edit").addEventListener("click", () => setEditing(!editing));
-	element("editor").addEventListener("submit", event => event.preventDefault());
+	for (const id of ["edit", "render"] as const) element(`${id}Button`).addEventListener("click", () => setMode(mode === id ? "view" : id));
 	element("tools").addEventListener("change", event => chooseTool((event.target as HTMLInputElement).value as Tool));
-	element("allColours").addEventListener("change", showColours);
-	element("materials").addEventListener("change", readMaterial);
-	element("strength").addEventListener("input", readMaterial);
+	element("materials").addEventListener("input", readMaterial);
+	element("materials").addEventListener("change", () => {
+		editor!.endMaterial();
+		refresh();
+		showSlots(true);
+	});
+	element("removeMaterial").addEventListener("click", () => {
+		editor!.removeMaterial();
+		refresh();
+		showSlots(true);
+	});
 	const travel = (step: "undo" | "redo") => {
 		if (!editor) return;
 		editor[step]();
 		refresh();
 		makeRoom();
+		showSlots(true);
 	};
 	element("undo").addEventListener("click", () => travel("undo"));
 	element("redo").addEventListener("click", () => travel("redo"));
 	document.addEventListener("keydown", event => {
-		if (!editing || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+		if (mode !== "edit" || !(event.ctrlKey || event.metaKey) || event.altKey) return;
 		const key = event.key.toLowerCase();
 		if (key !== "z" && key !== "y") return;
 		event.preventDefault();
@@ -361,10 +424,8 @@ async function start(): Promise<void> {
 		current.end();
 		refresh();
 		makeRoom();
-		if (current.tool === "pick") {
-			chooseTool("paint");
-			showColours();
-		}
+		if (current.tool === "pick") chooseTool("paint");
+		showSlots(true);
 	};
 
 	controlCamera(canvas, camera, () => {
@@ -380,15 +441,10 @@ async function start(): Promise<void> {
 		camera.focalDistance = hit.distance * (direction[0] * forward[0] + direction[1] * forward[1] + direction[2] * forward[2]);
 		restart();
 	}, {
-		get active() { return editing && editor?.tool !== "look"; },
+		get active() { return mode === "edit" && editor?.tool !== "look"; },
 		begin(x, y) {
 			if (!this.active || !aim(x, y)) return false;
-			try {
-				editor!.begin();
-			} catch (error) {
-				showError(error as Error);
-				return false;
-			}
+			editor!.begin();
 			return draw(x, y);
 		},
 		draw,
@@ -428,7 +484,7 @@ async function start(): Promise<void> {
 	};
 	await Promise.all([useScene(wanted("scene", "autumn")), useLight(wanted("light", "quarry"))]);
 	if (!editor) return;
-	if (parameters.get("edit") === "1") setEditing(true);
+	for (const name of ["edit", "render"] as const) if (parameters.get(name) === "1") setMode(name);
 	if (parameters.has("zoom")) camera.zoom(1 / Number(parameters.get("zoom")));
 	restart();
 	Object.assign(window, { demo: { renderer, camera, restart, get editor() { return editor; } } }); // for the tests and the figures

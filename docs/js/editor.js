@@ -1,24 +1,34 @@
 import { Volume } from "./volume.js";
 const maxSize = 256;
 const margin = 16; // free space to build in, around the model
-/** Changes the voxels one stroke at a time, and remembers the strokes to undo them. */
+/**
+ * Changes the voxels one stroke at a time, and the materials of the palette, and remembers the changes to undo them.
+ * A voxel only stores an entry of the palette, so changing an entry changes all the voxels that have it.
+ */
 export class Editor {
     volume;
     tool = "look";
-    material;
+    /** The entry of the palette to build or paint with. */
+    entry;
     /** Whether the palette changed since the last call to takeChanges. */
     materialsChanged = false;
     ground = true;
     /** The changes since the last call to takeChanges. */
     pending = [];
-    entry = 0; // of the palette, for the current stroke
+    /** The entries of the palette that have a material. The rest are free, whatever the file says. */
+    filled;
+    paletteChange;
     stroke;
     done = [];
     undone = [];
     constructor(volume) {
         this.volume = volume;
-        this.material = this.materialOf(mostUsed(volume));
+        this.entry = mostUsed(volume);
+        this.filled = new Set(volume.voxels).add(this.entry);
+        this.filled.delete(0);
     }
+    /** The entries of the palette that have a material. */
+    get entries() { return [...this.filled]; }
     /** The material of an entry of the palette. */
     materialOf(entry) {
         const { palette, metal, glow } = this.volume;
@@ -46,8 +56,7 @@ export class Editor {
         return this.volume.contains(...voxel) ? { voxel, face: { voxel: [voxel[0], -1, voxel[2]], normal: [0, 1, 0] } } : undefined;
     }
     begin() {
-        if (this.tool === "add" || this.tool === "paint")
-            this.entry = this.findEntry(this.material);
+        this.endMaterial();
         this.stroke = new Map();
     }
     /** Uses the tool on a voxel. */
@@ -55,7 +64,7 @@ export class Editor {
         const before = this.volume.get(...voxel);
         if (this.tool === "pick") {
             if (before !== 0)
-                this.material = this.materialOf(before);
+                this.entry = before;
             return;
         }
         const key = voxel.join();
@@ -71,8 +80,7 @@ export class Editor {
     /** Finishes the stroke. */
     end() {
         if (this.stroke && this.stroke.size > 0) {
-            this.done.push([...this.stroke.values()]);
-            this.undone = [];
+            this.record([...this.stroke.values()]);
         }
         this.stroke = undefined;
     }
@@ -83,10 +91,48 @@ export class Editor {
         this.stroke = undefined;
     }
     undo() {
-        this.step(this.done, this.undone, reverse);
+        this.endMaterial();
+        this.step(this.done, this.undone, true);
     }
     redo() {
-        this.step(this.undone, this.done, change => change);
+        this.endMaterial();
+        this.step(this.undone, this.done, false);
+    }
+    /** Takes a free entry for a new material, which starts as a copy of the current one. */
+    addMaterial() {
+        this.endMaterial();
+        const material = this.materialOf(this.entry);
+        for (let entry = 1; entry < 256; entry++) {
+            if (this.filled.has(entry))
+                continue;
+            this.writeMaterial(entry, material);
+            this.record({ entry, before: undefined, after: material });
+            this.entry = entry;
+            return;
+        }
+        throw new Error("All 255 slots are taken. Remove one that no voxel uses to make room.");
+    }
+    /** Changes the current material. Everything until endMaterial is undone at once. */
+    changeMaterial(material) {
+        this.paletteChange ??= { entry: this.entry, before: this.materialOf(this.entry), after: undefined };
+        this.paletteChange.after = material;
+        this.writeMaterial(this.entry, material);
+    }
+    endMaterial() {
+        const change = this.paletteChange;
+        this.paletteChange = undefined;
+        if (change)
+            this.record(change);
+    }
+    /** Frees the current entry. Only if no voxel has it, and if it isn't the last one. */
+    removeMaterial() {
+        this.endMaterial();
+        const { entry } = this;
+        if (this.filled.size < 2 || this.volume.voxels.includes(entry))
+            return;
+        this.record({ entry, before: this.materialOf(entry), after: undefined });
+        this.writeMaterial(entry, undefined);
+        this.chooseFilled();
     }
     takeChanges() {
         const changes = this.pending;
@@ -116,46 +162,52 @@ export class Editor {
             return undefined;
         this.volume = this.volume.resized(larger, before);
         const move = (change) => { change.voxel = [change.voxel[0] + before[0], change.voxel[1], change.voxel[2] + before[2]]; };
-        for (const strokes of [this.done, this.undone])
-            strokes.forEach(stroke => stroke.forEach(move));
+        for (const step of [...this.done, ...this.undone])
+            if (Array.isArray(step))
+                step.forEach(move);
         this.pending = [];
         return before;
     }
-    /** A voxel only stores an entry of the palette, so each material needs one. If it's new, it takes one that nothing uses. */
-    findEntry(material) {
-        const { volume } = this;
-        const same = (a, b) => Math.abs(a - b) <= 1e-3 * Math.max(a, b);
-        const matches = (entry) => {
-            const other = this.materialOf(entry);
-            return other.colour.every((value, i) => value === material.colour[i]) && same(other.metal, material.metal) && same(other.glow, material.glow);
-        };
-        for (let entry = 1; entry < 256; entry++)
-            if (matches(entry))
-                return entry;
-        const used = new Set(volume.voxels);
-        for (const stroke of [...this.done, ...this.undone])
-            for (const { before, after } of stroke)
-                used.add(before).add(after);
-        for (let entry = 255; entry > 0; entry--) {
-            if (used.has(entry))
-                continue;
-            volume.palette.set([...material.colour, 255], 4 * entry);
-            volume.metal[entry] = material.metal;
-            volume.glow[entry] = material.glow;
-            this.materialsChanged = true;
-            return entry;
-        }
-        throw new Error("This model already has 255 materials, and there is no room for more.");
+    record(step) {
+        this.done.push(step);
+        this.undone = [];
     }
-    step(from, to, direction) {
+    step(from, to, back) {
         if (this.stroke)
             return;
-        const stroke = from.pop();
-        if (!stroke)
+        const step = from.pop();
+        if (!step)
             return;
-        for (const change of stroke)
-            this.write(direction(change));
-        to.push(stroke);
+        to.push(step);
+        if (Array.isArray(step)) {
+            for (const change of step)
+                this.write(back ? reverse(change) : change);
+        }
+        else {
+            this.writeMaterial(step.entry, back ? step.before : step.after);
+            this.entry = step.entry;
+            this.chooseFilled();
+        }
+    }
+    /** Chooses another entry if the current one is free. */
+    chooseFilled() {
+        if (this.filled.has(this.entry))
+            return;
+        const entry = mostUsed(this.volume);
+        this.entry = this.filled.has(entry) ? entry : this.entries[0];
+    }
+    writeMaterial(entry, material) {
+        const { palette, metal, glow } = this.volume;
+        if (material) {
+            this.filled.add(entry);
+            palette.set([...material.colour, 255], 4 * entry);
+        }
+        else {
+            this.filled.delete(entry);
+        }
+        metal[entry] = material?.metal ?? 0;
+        glow[entry] = material?.glow ?? 0;
+        this.materialsChanged = true;
     }
     write(change) {
         this.volume.set(...change.voxel, change.after);

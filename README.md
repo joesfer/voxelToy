@@ -5,8 +5,8 @@ A path tracer for voxels that runs in the browser, on WebGPU: [try it here](http
 It opens the `.vox` files of [MagicaVoxel](https://ephtracy.github.io/), or turns `.obj` meshes into voxels. It lights them with a sky or an `.hdr` picture, and simulates how the light bounces around. The image starts out noisy, and gets cleaner while you watch. How it works is explained in [VoxelToy](https://publish.obsidian.md/joesfer/voxeltoy).
 
 - Drag to turn around the model, and pinch or use the wheel to get closer. Click the picture first to use the wheel.
-- The pencil opens the tools to add, remove and paint. One finger, or the left button, uses the tool, and two fingers turn the camera. Ctrl+Z (or Cmd+Z) undoes, and with Shift it redoes.
-- New voxels can be matte, metal or glowing. A model has room for 255 materials, counting each colour.
+- The pencil opens the tools to add, remove and paint, and the sliders open the settings of the render. One finger, or the left button, uses the tool, and two fingers turn the camera. Ctrl+Z (or Cmd+Z) undoes, and with Shift it redoes.
+- A model has 255 slots for materials, each with a colour that is matte, metal or glowing. Changing a slot changes all the voxels that use it, and the plus adds a new one.
 - To open a mesh, choose its `.obj` file. To have its colours too, choose the `.mtl` file with it. Textures aren't read. You can set how many voxels the longest side takes, and if it's solid or hollow, until you edit the voxels.
 - The camera saves the picture, and the arrow saves the model as `.vox`.
 - Tap a voxel to focus on it. *Blur* opens the lens.
@@ -24,7 +24,8 @@ The voxels and the light, which don't depend on the browser:
 - `src/voxelizer.ts`: turns a mesh into voxels. It marks the surface, and then fills what can't be reached from outside.
 - `src/environment.ts`: reads `.hdr` pictures, and builds the table to pick directions where the light is.
 - `src/glow.ts`: lists the faces of the voxels that glow.
-- `src/editor.ts`: the tools, and the strokes to undo.
+- `src/editor.ts`: the tools, the palette, and the changes to undo.
+- `src/slots.ts`: the order to show the palette in.
 - `src/camera.ts`, `src/spheres.ts`, `src/vector.ts`: the camera, the pile of spheres, and the vectors.
 
 The GPU and the page:
@@ -50,7 +51,7 @@ Parameters:
 - `rotation=0..1`, `exposure=-3..3`, `bounces=1..8` and `blur=0..1`, as the sliders.
 - `edges=0|1` and `ground=0|1`.
 - `size=16..256` and `fill=0|1`: the voxels of the longest side and if it's solid, for `scene=cow`.
-- `edit=1` to start with the tools open.
+- `edit=1` to start with the tools open, or `render=1` with the settings of the render.
 - `yaw` and `pitch` in radians, and `zoom`, where 2 is twice as close.
 - `samples`: how many to take for each pixel before it stops. The default is 2,000.
 

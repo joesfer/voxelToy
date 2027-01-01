@@ -24,10 +24,10 @@ form[hidden] { display: none; }
 #bar button, .tools label, .tools button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
 #bar button, .tools button { color: var(--accent); }
 .tools button:disabled { color: #a3a39e; }
-#edit[aria-expanded="true"] { color: white; background: var(--accent); border-color: var(--accent); }
+#bar button[aria-expanded="true"] { color: white; background: var(--accent); border-color: var(--accent); }
 button svg, label svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .failed #bar button { display: none; }
-#editor { grid-template-columns: minmax(0, 1fr); margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+#editor { grid-template-columns: minmax(0, 1fr); }
 fieldset { display: contents; }
 legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .tools { display: flex; gap: 6px; min-width: 0; }
@@ -38,7 +38,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 .kinds label:has(:checked) { color: white; background: var(--accent); border-color: var(--accent); }
 .kinds label:has(:focus-visible) { outline: 2px solid var(--muted); outline-offset: 2px; }
 .kinds [type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
-#strengthLabel { flex: 1 1 150px; min-width: 0; padding: 0 0 0 4px; border: 0; outline: 0; }
+#strengthLabel { flex: 1 1 100%; min-width: 0; padding: 0 0 0 4px; border: 0; outline: 0; }
 #strengthLabel[hidden] { display: none; }
 #strength { flex: 1; min-width: 0; }
 .tools label { border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
@@ -46,9 +46,15 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 .tools label:has(:focus-visible) { outline: 2px solid var(--muted); outline-offset: 2px; }
 .tools input { position: absolute; opacity: 0; pointer-events: none; }
 button:disabled { color: #a3a39e; cursor: default; }
-.colours { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; max-height: 260px; overflow-y: auto; padding: 3px; }
-.colours button { height: 36px; padding: 0; border: 1px solid rgb(0 0 0 / 0.2); }
-.colours button[aria-checked="true"] { outline: 3px solid var(--accent); outline-offset: -1px; box-shadow: inset 0 0 0 2px white; }
+#slots { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; max-height: 217px; overflow-y: auto; padding: 3px; }
+#slots button { height: 36px; padding: 0; border: 1px solid rgb(0 0 0 / 0.2); background: var(--colour); }
+#slots .metal { background: linear-gradient(125deg, color-mix(in srgb, var(--colour), black 45%), var(--colour) 30%, color-mix(in srgb, var(--colour), white 85%) 47%, var(--colour) 60%, color-mix(in srgb, var(--colour), black 50%)); }
+#slots .glow { background: radial-gradient(circle, white 8%, color-mix(in srgb, var(--colour), white 35%) 26%, var(--colour) 42%, #1d1d1b 78%); }
+#slots .free { border: 1px dashed var(--line); background: none; color: var(--muted); font-size: 20px; line-height: 1; }
+#slots [aria-checked="true"] { outline: 3px solid var(--accent); outline-offset: -1px; box-shadow: inset 0 0 0 2px white; }
+#slotStatus { margin: 0; }
+#colour { width: 52px; height: 40px; padding: 3px; border: 1px solid var(--line); border-radius: 4px; background: none; cursor: pointer; }
+#removeMaterial { display: grid; place-items: center; width: 40px; height: 40px; margin-left: auto; padding: 0; }
 label { display: inline-flex; align-items: center; gap: 6px; }
 .menus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .chosen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px 24px; }
