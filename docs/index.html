@@ -9,8 +9,30 @@
 	<script type="module" src="js/app.js"></script>
 </head>
 <body>
-	<canvas id="view" tabindex="0" aria-label="The voxels in 3D. The arrow keys rotate the view, and W, A, S and D move it."></canvas>
+	<div id="stage">
+		<canvas id="view" tabindex="0" aria-label="The voxels in 3D. The arrow keys rotate the view, and W, A, S and D move it."></canvas>
+		<svg id="outline" aria-hidden="true"><polygon /></svg>
+	</div>
 	<p id="status" role="status">Loading…</p>
+
+	<button type="button" id="edit" aria-expanded="false" aria-controls="editor">Edit voxels</button>
+
+	<form id="editor" hidden>
+		<div class="tools">
+			<fieldset id="tools">
+				<legend>Tool</legend>
+				<label><input type="radio" name="tool" value="look"> Look</label>
+				<label><input type="radio" name="tool" value="add" checked> Add</label>
+				<label><input type="radio" name="tool" value="remove"> Remove</label>
+				<label><input type="radio" name="tool" value="paint"> Paint</label>
+				<label><input type="radio" name="tool" value="pick"> Pick colour</label>
+			</fieldset>
+			<button type="button" id="undo" disabled>Undo</button>
+			<button type="button" id="redo" disabled>Redo</button>
+		</div>
+		<div id="colours" class="colours" role="radiogroup" aria-label="Colour"></div>
+		<label><input type="checkbox" id="allColours"> All the colours</label>
+	</form>
 
 	<form id="settings">
 		<div class="chosen">

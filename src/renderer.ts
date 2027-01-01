@@ -2,7 +2,7 @@ import type { Camera } from "./camera.ts";
 import { buildLightTable, type Environment } from "./environment.ts";
 import { findGlowingFaces, glowOf } from "./glow.ts";
 import { displayShader, pathTracerShader } from "./shaders.ts";
-import { toLinear } from "./vector.ts";
+import { toLinear, type Vector } from "./vector.ts";
 import type { Volume } from "./volume.ts";
 
 export type Strategy = "both" | "light" | "surface";
@@ -37,6 +37,7 @@ export class Renderer {
 	private faces: GPUBuffer | undefined;
 	private faceSums: GPUBuffer | undefined;
 	private faceCount = 0;
+	private facesChanged = false;
 	private readonly displayScale: GPUBuffer;
 	private readonly settings: GPUBuffer[] = [];
 	private voxels: GPUBuffer | undefined;
@@ -75,7 +76,31 @@ export class Renderer {
 		colours.set([groundColour, groundColour, groundColour, 1]);
 		for (let i = 4; i < colours.length; i++) colours[i] = toLinear(volume.palette[i] / 255);
 		this.device.queue.writeBuffer(this.colours, 0, colours);
+		this.listGlowingFaces(volume);
+		this.restart();
+	}
 
+	/** Sends the voxels that changed, after they have been written to the volume. */
+	updateVoxels(changed: Iterable<Vector>): void {
+		const { volume, voxels, blocks } = this;
+		if (!volume || !voxels || !blocks) return;
+		const words = new Set<number>();
+		const blockIndices = new Set<number>();
+		for (const voxel of changed) {
+			words.add(volume.indexOf(...voxel) >> 2);
+			blockIndices.add(volume.blockOf(...voxel));
+		}
+		for (const word of words) {
+			const bytes = new Uint8Array(4);
+			bytes.set(volume.voxels.subarray(4 * word, 4 * word + 4));
+			this.device.queue.writeBuffer(voxels, 4 * word, bytes);
+		}
+		for (const block of blockIndices) this.device.queue.writeBuffer(blocks, 4 * block, volume.blocks.slice(block, block + 1) as Uint32Array<ArrayBuffer>);
+		this.facesChanged = volume.glow.some(glow => glow > 0);
+		this.restart();
+	}
+
+	private listGlowingFaces(volume: Volume): void {
 		const glowing = findGlowingFaces(volume);
 		const glows = new Float32Array(4 * 256);
 		for (let i = 1; i < 256; i++) glows.set([...glowOf(volume, i), glowing.chances[i]], 4 * i);
@@ -85,7 +110,7 @@ export class Renderer {
 		this.faces = this.upload(glowing.count > 0 ? glowing.faces : new Uint32Array(1), GPUBufferUsage.STORAGE);
 		this.faceSums = this.upload(glowing.sums, GPUBufferUsage.STORAGE);
 		this.faceCount = glowing.count;
-		this.restart();
+		this.facesChanged = false;
 	}
 
 	setEnvironment(environment: Environment): void {
@@ -117,6 +142,8 @@ export class Renderer {
 			this.height = height;
 			this.restart();
 		}
+
+		if (this.facesChanged) this.listGlowingFaces(volume);
 
 		const encoder = this.device.createCommandEncoder();
 		for (let i = 0; i < count; i++) {

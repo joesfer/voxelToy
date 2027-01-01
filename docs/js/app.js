@@ -1,9 +1,11 @@
 import { Camera } from "./camera.js";
+import { Editor } from "./editor.js";
 import { gradientSky, parseHdr } from "./environment.js";
 import { Renderer } from "./renderer.js";
 import { spheres } from "./spheres.js";
 import { controlCamera } from "./view.js";
 import { parseVox } from "./vox.js";
+import { add } from "./vector.js";
 const maxSamples = 2000;
 const stillFrameTime = 14; // milliseconds of GPU work in each frame
 const movingFrameTime = 25;
@@ -89,6 +91,26 @@ function fileMenu(id, extension, load, parse, use) {
     });
     return (name) => attempt(name, () => load(name));
 }
+/** The four corners of a face of a voxel. */
+function faceCorners(voxel, normal) {
+    const axis = normal.findIndex(n => n !== 0);
+    if (axis < 0)
+        return [];
+    return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => {
+        const corner = [...voxel];
+        corner[axis] += normal[axis] > 0 ? 1 : 0;
+        corner[(axis + 1) % 3] += a;
+        corner[(axis + 2) % 3] += b;
+        return corner;
+    });
+}
+function mostUsed(volume) {
+    const counts = new Uint32Array(256);
+    for (const colour of volume.voxels)
+        counts[colour]++;
+    counts[0] = 0;
+    return Math.max(1, counts.indexOf(Math.max(...counts)));
+}
 async function start() {
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
     if (!adapter)
@@ -100,7 +122,7 @@ async function start() {
     context.configure({ device, format });
     const renderer = new Renderer(device, format);
     const camera = new Camera();
-    let volume;
+    let editor;
     let settings;
     let lastMove = -Infinity;
     let changed = true;
@@ -129,6 +151,8 @@ async function start() {
         };
         // In voxels, relative to the size of the picture so that it looks the same up close.
         camera.lensRadius = 0.03 * Number(input("blur").value) ** 2 * camera.distance;
+        if (editor)
+            editor.ground = settings.ground;
         changed = true;
     };
     const restart = () => {
@@ -144,27 +168,169 @@ async function start() {
     });
     element("settings").addEventListener("submit", event => event.preventDefault());
     const useScene = fileMenu("scene", ".vox", loadScene, parseVox, loaded => {
-        volume = loaded;
+        editor = new Editor(loaded);
         renderer.setVolume(loaded);
         camera.frame(loaded.size, aspect());
         restart();
+        if (editing)
+            startEditing();
     });
     const useLight = fileMenu("light", ".hdr", loadLight, parseHdr, loaded => {
         renderer.setEnvironment(loaded);
         changed = true;
     });
+    let editing = false;
+    const polygon = document.querySelector("#outline polygon");
+    const aim = (x, y) => editor?.aim(camera.eye, camera.direction(x, y, aspect()));
+    /** Draws the face that the tool would act on. */
+    const outline = (target) => {
+        const corners = target ? faceCorners(target.face.voxel, target.face.normal).map(corner => camera.project(corner, aspect())) : [];
+        const points = corners.every(corner => corner !== undefined) ? corners : [];
+        polygon.setAttribute("points", points.map(([x, y]) => `${(x + 1) / 2 * canvas.clientWidth},${(1 - y) / 2 * canvas.clientHeight}`).join(" "));
+    };
+    const showColours = () => {
+        const current = editor;
+        const counts = new Uint32Array(256);
+        for (const colour of current.volume.voxels)
+            counts[colour]++;
+        const all = [...counts.keys()].slice(1);
+        const shown = input("allColours").checked ? all : all.filter(colour => counts[colour] > 0 || colour === current.colour).sort((a, b) => counts[b] - counts[a]);
+        element("colours").replaceChildren(...shown.map(colour => {
+            const button = document.createElement("button");
+            const channels = current.volume.palette.subarray(4 * colour, 4 * colour + 3).join(", ");
+            button.type = "button";
+            button.style.background = `rgb(${channels})`;
+            button.setAttribute("role", "radio");
+            button.setAttribute("aria-label", `Colour ${colour}: ${channels}`);
+            button.dataset.colour = String(colour);
+            button.addEventListener("click", () => {
+                current.colour = colour;
+                if (current.tool !== "paint")
+                    chooseTool("add");
+                markColour();
+            });
+            return button;
+        }));
+        markColour();
+    };
+    const markColour = () => {
+        for (const button of element("colours").children)
+            button.setAttribute("aria-checked", String(Number(button.dataset.colour) === editor.colour));
+    };
+    const chooseTool = (tool) => {
+        document.querySelector(`#tools [value="${tool}"]`).checked = true;
+        editor.tool = tool;
+        document.body.classList.toggle("editing", editing && tool !== "look");
+        outline(undefined);
+    };
+    /** Sends the changes to the GPU, and starts the picture again. */
+    const refresh = () => {
+        const changes = editor.takeChanges();
+        if (changes.length > 0) {
+            renderer.updateVoxels(changes.map(change => change.voxel));
+            changed = true;
+        }
+        element("undo").disabled = !editor.canUndo;
+        element("redo").disabled = !editor.canRedo;
+    };
+    const makeRoom = () => {
+        const move = editor.makeRoom();
+        if (!move)
+            return;
+        camera.target = add(camera.target, move);
+        renderer.setVolume(editor.volume);
+        changed = true;
+    };
+    const startEditing = () => {
+        makeRoom();
+        editor.colour = mostUsed(editor.volume);
+        chooseTool(document.querySelector("#tools :checked").value);
+        showColours();
+        refresh();
+    };
+    const setEditing = (on) => {
+        if (!editor)
+            return;
+        editing = on;
+        element("editor").hidden = !on;
+        element("edit").setAttribute("aria-expanded", String(on));
+        element("edit").textContent = on ? "Stop editing" : "Edit voxels";
+        if (on)
+            startEditing();
+        else {
+            editor.tool = "look";
+            document.body.classList.remove("editing");
+            outline(undefined);
+        }
+    };
+    element("edit").addEventListener("click", () => setEditing(!editing));
+    element("editor").addEventListener("submit", event => event.preventDefault());
+    element("tools").addEventListener("change", event => chooseTool(event.target.value));
+    element("allColours").addEventListener("change", showColours);
+    const travel = (step) => {
+        if (!editor)
+            return;
+        editor[step]();
+        refresh();
+        makeRoom();
+    };
+    element("undo").addEventListener("click", () => travel("undo"));
+    element("redo").addEventListener("click", () => travel("redo"));
+    document.addEventListener("keydown", event => {
+        if (!editing || !(event.ctrlKey || event.metaKey) || event.altKey)
+            return;
+        const key = event.key.toLowerCase();
+        if (key !== "z" && key !== "y")
+            return;
+        event.preventDefault();
+        travel(key === "y" || event.shiftKey ? "redo" : "undo");
+    });
+    const draw = (x, y) => {
+        const target = aim(x, y);
+        if (!target)
+            return false;
+        editor.apply(target.voxel);
+        refresh();
+        return true;
+    };
+    const finish = () => {
+        const current = editor;
+        current.end();
+        refresh();
+        makeRoom();
+        if (current.tool === "pick") {
+            chooseTool("paint");
+            markColour();
+        }
+    };
     controlCamera(canvas, camera, () => {
+        outline(undefined);
         lastMove = performance.now();
         restart();
     }, (x, y) => {
         const direction = camera.direction(x, y, aspect());
-        const hit = volume?.trace(camera.eye, direction);
+        const hit = editor?.volume.trace(camera.eye, direction);
         if (!hit)
             return;
         // The lens focuses on a plane, so only the distance along the view direction counts.
         const forward = camera.forward;
         camera.focalDistance = hit.distance * (direction[0] * forward[0] + direction[1] * forward[1] + direction[2] * forward[2]);
         restart();
+    }, {
+        get active() { return editing && editor?.tool !== "look"; },
+        begin(x, y) {
+            if (!this.active || !aim(x, y))
+                return false;
+            editor.begin();
+            return draw(x, y);
+        },
+        draw,
+        end: finish,
+        cancel() {
+            editor.cancel();
+            refresh();
+        },
+        hover(position) { outline(position && this.active ? aim(...position) : undefined); },
     });
     let saving = false;
     element("save").addEventListener("click", () => { saving = true; });
@@ -181,12 +347,14 @@ async function start() {
         return [...menu(id).options].some(option => option.value === name && name !== "open") ? name : fallback;
     };
     await Promise.all([useScene(wanted("scene", "autumn")), useLight(wanted("light", "quarry"))]);
-    if (!volume)
+    if (!editor)
         return;
+    if (parameters.get("edit") === "1")
+        setEditing(true);
     if (parameters.has("zoom"))
         camera.zoom(1 / Number(parameters.get("zoom")));
     restart();
-    Object.assign(window, { demo: { renderer, camera, restart } }); // for the tests and the figures
+    Object.assign(window, { demo: { renderer, camera, restart, get editor() { return editor; } } }); // for the tests and the figures
     let sampleTime = 5; // milliseconds for one sample of the whole canvas, measured below
     let busy = false;
     const frame = () => {

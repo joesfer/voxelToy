@@ -10,10 +10,30 @@
 body { margin: 0; padding: 12px; background: white; }
 
 #view { display: block; width: 100%; height: clamp(300px, 66vw, 75vh); border-radius: 4px; background: #ededeb; touch-action: none; cursor: grab; }
+#stage { position: relative; }
+#outline { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+#outline polygon { fill: rgb(255 255 255 / 0.35); stroke: white; stroke-width: 2; paint-order: stroke; filter: drop-shadow(0 0 1px black); }
+.editing #view { cursor: crosshair; }
 #view:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
 p { margin: 8px 0; min-height: 1.4em; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 form { display: grid; gap: 12px; }
+form[hidden] { display: none; }
+#edit { padding: 9px 12px; margin-bottom: 14px; }
+.failed #edit { display: none; }
+#editor { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+fieldset { display: contents; }
+legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.tools label { padding: 9px 12px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
+.tools label:has(:checked) { color: white; background: var(--accent); border-color: var(--accent); }
+.tools label:has(:focus-visible) { outline: 2px solid var(--muted); outline-offset: 2px; }
+.tools input { position: absolute; opacity: 0; pointer-events: none; }
+.tools button { padding: 9px 12px; }
+button:disabled { color: #a3a39e; cursor: default; }
+.colours { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; max-height: 260px; overflow-y: auto; padding: 3px; }
+.colours button { height: 36px; padding: 0; border: 1px solid rgb(0 0 0 / 0.2); }
+.colours button[aria-checked="true"] { outline: 3px solid var(--accent); outline-offset: -1px; box-shadow: inset 0 0 0 2px white; }
 label { display: inline-flex; align-items: center; gap: 6px; }
 .menus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .chosen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 8px 24px; }

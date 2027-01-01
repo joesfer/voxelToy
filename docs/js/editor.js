@@ -1,0 +1,127 @@
+import { Volume } from "./volume.js";
+const maxSize = 256;
+const margin = 16; // free space to build in, around the model
+/** Changes the voxels one stroke at a time, and remembers the strokes to undo them. */
+export class Editor {
+    volume;
+    tool = "look";
+    colour = 1;
+    ground = true;
+    /** The changes since the last call to takeChanges. */
+    pending = [];
+    stroke;
+    done = [];
+    undone = [];
+    constructor(volume) {
+        this.volume = volume;
+    }
+    get canUndo() { return this.done.length > 0; }
+    get canRedo() { return this.undone.length > 0; }
+    /** Finds the voxel that the tool would change along a ray. */
+    aim(origin, direction) {
+        // A stroke acts on the voxels as they were when it began. If not, adding would
+        // build a tower towards the camera, and removing would dig a hole away from it.
+        const stroke = this.stroke;
+        const hit = this.volume.trace(origin, direction, stroke && ((x, y, z) => stroke.get(`${x},${y},${z}`)?.before ?? this.volume.get(x, y, z)));
+        if (hit) {
+            const { voxel, normal } = hit;
+            if (this.tool !== "add")
+                return { voxel, face: { voxel, normal } };
+            const next = [voxel[0] + normal[0], voxel[1] + normal[1], voxel[2] + normal[2]];
+            return this.volume.contains(...next) && normal.some(n => n !== 0) ? { voxel: next, face: { voxel, normal } } : undefined;
+        }
+        if (this.tool !== "add" || !this.ground || direction[1] >= 0 || origin[1] <= 0)
+            return undefined;
+        const distance = -origin[1] / direction[1];
+        const voxel = [Math.floor(origin[0] + distance * direction[0]), 0, Math.floor(origin[2] + distance * direction[2])];
+        return this.volume.contains(...voxel) ? { voxel, face: { voxel: [voxel[0], -1, voxel[2]], normal: [0, 1, 0] } } : undefined;
+    }
+    begin() {
+        this.stroke = new Map();
+    }
+    /** Uses the tool on a voxel. */
+    apply(voxel) {
+        const before = this.volume.get(...voxel);
+        if (this.tool === "pick") {
+            if (before !== 0)
+                this.colour = before;
+            return;
+        }
+        const key = voxel.join();
+        if (!this.stroke || this.stroke.has(key))
+            return;
+        const after = this.tool === "remove" ? 0 : this.colour;
+        if (after === before)
+            return;
+        const change = { voxel, before, after };
+        this.stroke.set(key, change);
+        this.write(change);
+    }
+    /** Finishes the stroke. */
+    end() {
+        if (this.stroke && this.stroke.size > 0) {
+            this.done.push([...this.stroke.values()]);
+            this.undone = [];
+        }
+        this.stroke = undefined;
+    }
+    /** Leaves everything as it was before the stroke. */
+    cancel() {
+        for (const change of this.stroke?.values() ?? [])
+            this.write(reverse(change));
+        this.stroke = undefined;
+    }
+    undo() {
+        this.step(this.done, this.undone, reverse);
+    }
+    redo() {
+        this.step(this.undone, this.done, change => change);
+    }
+    takeChanges() {
+        const changes = this.pending;
+        this.pending = [];
+        return changes;
+    }
+    /**
+     * Makes the grid larger where the model is close to its sides, except below. Everything moves
+     * if it grows towards 0, and the result is by how much. It is undefined if nothing grew.
+     */
+    makeRoom() {
+        const { size } = this.volume;
+        const box = this.volume.filledBox() ?? { low: [size[0] >> 1, 0, size[2] >> 1], high: [size[0] >> 1, 0, size[2] >> 1] };
+        const before = [0, 0, 0];
+        const larger = [...size];
+        for (let axis = 0; axis < 3; axis++) {
+            const room = () => maxSize - larger[axis];
+            if (size[axis] - 1 - box.high[axis] < margin / 2)
+                larger[axis] += Math.min(margin, axis === 1 ? room() : Math.ceil(room() / 2));
+            if (axis !== 1 && box.low[axis] < margin / 2) {
+                before[axis] = Math.min(margin, room());
+                larger[axis] += before[axis];
+            }
+        }
+        if (larger.every((side, axis) => side === size[axis]))
+            return undefined;
+        this.volume = this.volume.resized(larger, before);
+        const move = (change) => { change.voxel = [change.voxel[0] + before[0], change.voxel[1], change.voxel[2] + before[2]]; };
+        for (const strokes of [this.done, this.undone])
+            strokes.forEach(stroke => stroke.forEach(move));
+        this.pending = [];
+        return before;
+    }
+    step(from, to, direction) {
+        if (this.stroke)
+            return;
+        const stroke = from.pop();
+        if (!stroke)
+            return;
+        for (const change of stroke)
+            this.write(direction(change));
+        to.push(stroke);
+    }
+    write(change) {
+        this.volume.set(...change.voxel, change.after);
+        this.pending.push(change);
+    }
+}
+const reverse = ({ voxel, before, after }) => ({ voxel, before: after, after: before });

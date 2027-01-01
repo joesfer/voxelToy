@@ -5,6 +5,7 @@ A path tracer for voxels that runs in the browser, on WebGPU: [try it here](http
 It opens the `.vox` files of [MagicaVoxel](https://ephtracy.github.io/), lights them with a sky or an `.hdr` picture, and simulates how the light bounces around. The image starts out noisy, and gets cleaner while you watch. How it works is explained in [VoxelToy](https://publish.obsidian.md/joesfer/voxeltoy).
 
 - Drag to turn around the model, and pinch or use the wheel to get closer. Click the picture first to use the wheel.
+- *Edit voxels* opens the tools to add, remove and paint. One finger, or the left button, uses the tool, and two fingers turn the camera. Ctrl+Z (or Cmd+Z) undoes, and with Shift it redoes.
 - Tap a voxel to focus on it. *Blur* opens the lens.
 - Two fingers, or the right button, move the camera sideways. Shift and drag looks around, and W, A, S and D walk.
 
@@ -18,6 +19,7 @@ The voxels and the light, which don't depend on the browser:
 - `src/vox.ts`: reads `.vox` files.
 - `src/environment.ts`: reads `.hdr` pictures, and builds the table to pick directions where the light is.
 - `src/glow.ts`: lists the faces of the voxels that glow.
+- `src/editor.ts`: the tools, and the strokes to undo.
 - `src/camera.ts`, `src/spheres.ts`, `src/vector.ts`: the camera, the pile of spheres, and the vectors.
 
 The GPU and the page:
@@ -26,7 +28,7 @@ The GPU and the page:
 - `src/renderer.ts`: buffers, pipelines and passes.
 - `src/view.ts`, `src/app.ts`: the controls and the page.
 
-`npm test` checks the files, the tables and the camera. `node test/render.mjs` checks the shaders in headless Chrome: a white cube under a white sky has to disappear, three ways to sample the light have to agree, and the rays have to hit the same voxels as on the CPU.
+`npm test` checks the files, the tables, the camera and the editor. `node test/render.mjs` checks the shaders in headless Chrome: a white cube under a white sky has to disappear, three ways to sample the light have to agree, and the rays have to hit the same voxels as on the CPU.
 
 ## Embedding it
 
@@ -42,6 +44,7 @@ Parameters:
 - `sampling=both|light|surface`.
 - `rotation=0..1`, `exposure=-3..3`, `bounces=1..8` and `blur=0..1`, as the sliders.
 - `edges=0|1` and `ground=0|1`.
+- `edit=1` to start with the tools open.
 - `yaw` and `pitch` in radians, and `zoom`, where 2 is twice as close.
 - `samples`: how many to take for each pixel before it stops. The default is 2,000.
 

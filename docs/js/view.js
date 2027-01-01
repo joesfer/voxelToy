@@ -1,8 +1,16 @@
 /** Lets the pointer and the keyboard move the camera. */
-export function controlCamera(canvas, camera, onMove, onTap) {
+export function controlCamera(canvas, camera, onMove, onTap, brush) {
     const pointers = new Map();
     const tapDistance = 6;
+    const pinchDelay = 250; // milliseconds
+    const brushStep = 3; // pixels
     let travelled = 0;
+    let drawingSince;
+    let last = [0, 0];
+    const positionOf = (event) => {
+        const box = canvas.getBoundingClientRect();
+        return [2 * (event.clientX - box.left) / box.width - 1, 1 - 2 * (event.clientY - box.top) / box.height];
+    };
     /** The middle of the pointers, and how far apart they are. */
     const gesture = () => {
         const points = [...pointers.values()];
@@ -15,10 +23,40 @@ export function controlCamera(canvas, camera, onMove, onTap) {
         if (pointers.size === 0)
             travelled = 0;
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        brush.hover(undefined);
+        if (drawingSince !== undefined) {
+            // A second finger. If it comes right after the first one, they were meant for the camera.
+            if (performance.now() - drawingSince < pinchDelay)
+                brush.cancel();
+            else
+                brush.end();
+            drawingSince = undefined;
+            travelled = tapDistance;
+        }
+        else if (pointers.size === 1 && event.button === 0 && !event.shiftKey && brush.begin(...positionOf(event))) {
+            drawingSince = performance.now();
+            last = [event.clientX, event.clientY];
+        }
     });
+    canvas.addEventListener("pointerleave", () => brush.hover(undefined));
     canvas.addEventListener("pointermove", event => {
+        if (pointers.size === 0 && event.pointerType === "mouse")
+            brush.hover(positionOf(event));
         if (!pointers.has(event.pointerId))
             return;
+        if (drawingSince !== undefined) {
+            pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+            // A fast pointer jumps over voxels, so fill in the way.
+            const [dx, dy] = [event.clientX - last[0], event.clientY - last[1]];
+            const box = canvas.getBoundingClientRect();
+            const [x, y] = positionOf(event);
+            for (let steps = Math.ceil(Math.hypot(dx, dy) / brushStep), i = 1; i <= steps; i++) {
+                const left = 1 - i / steps;
+                brush.draw(x - left * 2 * dx / box.width, y + left * 2 * dy / box.height);
+            }
+            last = [event.clientX, event.clientY];
+            return;
+        }
         const before = gesture();
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         const after = gesture();
@@ -29,7 +67,10 @@ export function controlCamera(canvas, camera, onMove, onTap) {
         if (pointers.size > 1 || (event.buttons & ~1) !== 0) {
             if (before.spread > 0 && after.spread > 0)
                 camera.zoom(before.spread / after.spread);
-            camera.move(-dx * 0.72 / canvas.clientWidth, dy * 0.72 / canvas.clientWidth, 0);
+            if (brush.active)
+                camera.turn(-dx * 0.008, dy * 0.008);
+            else
+                camera.move(-dx * 0.72 / canvas.clientWidth, dy * 0.72 / canvas.clientWidth, 0);
         }
         else if (event.shiftKey) {
             camera.look(-dx * 0.003, dy * 0.003);
@@ -40,10 +81,17 @@ export function controlCamera(canvas, camera, onMove, onTap) {
         onMove();
     });
     const release = (event) => {
+        if (drawingSince !== undefined && pointers.delete(event.pointerId)) {
+            drawingSince = undefined;
+            if (event.type === "pointerup")
+                brush.end();
+            else
+                brush.cancel();
+            return;
+        }
         if (!pointers.delete(event.pointerId) || pointers.size > 0 || travelled >= tapDistance || event.type !== "pointerup")
             return;
-        const box = canvas.getBoundingClientRect();
-        onTap(2 * (event.clientX - box.left) / box.width - 1, 1 - 2 * (event.clientY - box.top) / box.height);
+        onTap(...positionOf(event));
     };
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);

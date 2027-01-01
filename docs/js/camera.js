@@ -28,6 +28,13 @@ export class Camera {
         const { forward, right, up } = this.view(aspect);
         return normalize(add(forward, add(scale(right, x), scale(up, y))));
     }
+    /** The opposite of direction: where a point falls on the picture. Undefined if it's behind the camera. */
+    project(point, aspect) {
+        const { eye, forward, right, up } = this.view(aspect);
+        const offset = subtract(point, eye);
+        const depth = dot(offset, forward);
+        return depth > 0 ? [dot(offset, right) / dot(right, right) / depth, dot(offset, up) / dot(up, up) / depth] : undefined;
+    }
     /** Looks at a box from the nearest place where all of it can be seen. */
     frame(size, aspect) {
         const margin = 1.12;
